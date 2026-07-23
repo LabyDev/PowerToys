@@ -1,5 +1,6 @@
 import {
   Box,
+  Button,
   Checkbox,
   Divider,
   Group,
@@ -10,6 +11,7 @@ import {
   Text,
   Title,
 } from "@mantine/core";
+import { DownloadSimpleIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { platform, Platform } from "@tauri-apps/plugin-os";
@@ -20,10 +22,15 @@ import {
   toggleProcessTracking,
   setRandomnessLevel,
 } from "../api/appSettingsApi";
+import { getPresets } from "../api/presetsApi";
+import { exportBookmarks } from "../api/fileRandomiserApi";
 import { AppSettings, ColorWeightEntry } from "../../types/settings";
 import { DEFAULT_BOOKMARK_COLOR_OPTIONS } from "../../types/common";
+import { RandomiserPreset } from "../../types/filerandomiser";
 
 const DEFAULT_ENTRY: ColorWeightEntry = { local: 1.0, global: 1.0 };
+
+const sanitizeFilename = (name: string) => name.replace(/[\\/:*?"<>|]/g, "_");
 
 const FileRandomiserSettings = () => {
   const { t } = useTranslation();
@@ -32,7 +39,37 @@ const FileRandomiserSettings = () => {
     settings.bookmarkColors ?? DEFAULT_BOOKMARK_COLOR_OPTIONS;
   const pref = settings.fileRandomiser.bookmarkPreference;
 
+  // Tracks the latest intended settings so rapid, consecutive saves (e.g.
+  // toggling two checkboxes back to back) build on top of each other
+  // instead of on a stale `settings` snapshot from before the previous
+  // save's round trip resolved.
+  const settingsRef = useRef(settings);
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+
   const [isLinux, setIsLinux] = useState(false);
+
+  const [presets, setPresets] = useState<RandomiserPreset[]>([]);
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
+
+  useEffect(() => {
+    getPresets().then(setPresets).catch(console.error);
+  }, []);
+
+  const selectedPreset = presets.find((p) => p.id === selectedPresetId);
+
+  const handleExportPresetBookmarks = async () => {
+    if (!selectedPreset) return;
+    try {
+      await exportBookmarks(
+        selectedPreset.bookmarks,
+        `bookmarks-${sanitizeFilename(selectedPreset.name)}.json`,
+      );
+    } catch (err) {
+      console.error("Failed to export preset bookmarks:", err);
+    }
+  };
 
   const [localRandomnessValue, setLocalRandomnessValue] = useState<number>(
     settings.fileRandomiser.randomnessLevel ?? 50,
@@ -81,10 +118,12 @@ const FileRandomiserSettings = () => {
   // ---- Shared save helper ----
 
   const saveSettings = async (updated: AppSettings): Promise<void> => {
+    settingsRef.current = updated;
     try {
       const result = await invoke<AppSettings>("set_app_settings", {
         settings: updated,
       });
+      settingsRef.current = result;
       setSettings(result);
     } catch (err) {
       console.error("Failed to save settings:", err);
@@ -376,6 +415,46 @@ const FileRandomiserSettings = () => {
 
           <Divider />
 
+          {/* Preset bookmark export */}
+          <Stack gap="sm">
+            <Title order={4}>
+              {t("fileRandomiserSettings.presetBookmarkExport.title")}
+            </Title>
+            <Text size="sm" c="dimmed">
+              {t("fileRandomiserSettings.presetBookmarkExport.description")}
+            </Text>
+            <Select
+              label={t(
+                "fileRandomiserSettings.presetBookmarkExport.presetSelectLabel",
+              )}
+              placeholder={t(
+                "fileRandomiserSettings.presetBookmarkExport.presetSelectPlaceholder",
+              )}
+              value={selectedPresetId}
+              onChange={setSelectedPresetId}
+              data={presets.map((p) => ({ value: p.id, label: p.name }))}
+            />
+            <Group gap="sm">
+              <Button
+                variant="light"
+                leftSection={<DownloadSimpleIcon size={16} />}
+                onClick={handleExportPresetBookmarks}
+                disabled={
+                  !selectedPreset || selectedPreset.bookmarks.length === 0
+                }
+              >
+                {t("fileRandomiserSettings.presetBookmarkExport.exportButton")}
+              </Button>
+            </Group>
+            {selectedPreset && selectedPreset.bookmarks.length === 0 && (
+              <Text size="xs" c="dimmed">
+                {t("fileRandomiserSettings.presetBookmarkExport.noBookmarks")}
+              </Text>
+            )}
+          </Stack>
+
+          <Divider />
+
           {/* History retention */}
           <Stack gap="sm">
             <Title order={4}>
@@ -475,6 +554,54 @@ const FileRandomiserSettings = () => {
               }
               size="md"
               color="orange"
+            />
+          </Stack>
+
+          <Divider />
+
+          {/* Bookmark visibility */}
+          <Stack gap="sm">
+            <Title order={4}>
+              {t("fileRandomiserSettings.bookmarkVisibility.title")}
+            </Title>
+            <Text size="sm" c="dimmed">
+              {t("fileRandomiserSettings.bookmarkVisibility.description")}
+            </Text>
+            <Checkbox
+              checked={settings.fileRandomiser.hideBookmarksUntilHover ?? false}
+              label={t(
+                "fileRandomiserSettings.bookmarkVisibility.hideUntilHoverLabel",
+              )}
+              onChange={(e) =>
+                saveSettings({
+                  ...settingsRef.current,
+                  fileRandomiser: {
+                    ...settingsRef.current.fileRandomiser,
+                    hideBookmarksUntilHover: e.currentTarget.checked,
+                  },
+                })
+              }
+              size="md"
+              color="grape"
+            />
+            <Checkbox
+              checked={
+                settings.fileRandomiser.showBookmarkWhenSelected ?? false
+              }
+              label={t(
+                "fileRandomiserSettings.bookmarkVisibility.showWhenSelectedLabel",
+              )}
+              onChange={(e) =>
+                saveSettings({
+                  ...settingsRef.current,
+                  fileRandomiser: {
+                    ...settingsRef.current.fileRandomiser,
+                    showBookmarkWhenSelected: e.currentTarget.checked,
+                  },
+                })
+              }
+              size="md"
+              color="grape"
             />
           </Stack>
         </Stack>

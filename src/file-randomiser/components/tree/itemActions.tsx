@@ -19,6 +19,9 @@ type ItemActionsProps = {
   onBookmarkChangeGlobal?: (color: string | null) => void;
   currentBookmark?: BookmarkInfo;
   bookmarkColors?: string[];
+  isCurrent?: boolean;
+  hideBookmarksUntilHover?: boolean;
+  showBookmarkWhenSelected?: boolean;
 };
 
 const ItemActions = ({
@@ -30,6 +33,9 @@ const ItemActions = ({
   onBookmarkChangeGlobal,
   currentBookmark,
   bookmarkColors,
+  isCurrent,
+  hideBookmarksUntilHover,
+  showBookmarkWhenSelected,
 }: ItemActionsProps) => {
   const { t } = useTranslation();
 
@@ -52,6 +58,10 @@ const ItemActions = ({
   // ------------------- Early return if no actions -------------------
   if (!onOpenFolder && !onExclude && !onRemove && !onOpen && !onBookmarkChange)
     return null;
+
+  const bookmarkAlwaysVisible =
+    !!currentBookmark?.color &&
+    (!hideBookmarksUntilHover || (!!showBookmarkWhenSelected && !!isCurrent));
 
   // ------------------- Render individual action button -------------------
   const renderAction = (
@@ -112,7 +122,7 @@ const ItemActions = ({
               variant="subtle"
               onClick={cycleBookmark}
               color={currentBookmark?.color ?? "var(--mantine-color-gray-6)"}
-              className={`item-action ${currentBookmark?.color ? "item-action--bookmark" : ""}`}
+              className={`item-action ${bookmarkAlwaysVisible ? "item-action--bookmark" : ""}`}
             >
               <BookmarkIcon
                 weight={currentBookmark?.color ? "fill" : "regular"}
@@ -122,6 +132,7 @@ const ItemActions = ({
 
             {currentBookmark?.isGlobal && (
               <div
+                className={`item-action ${bookmarkAlwaysVisible ? "item-action--bookmark" : ""}`}
                 style={{
                   position: "absolute",
                   top: -4,

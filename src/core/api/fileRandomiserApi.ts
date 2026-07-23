@@ -42,3 +42,6 @@ export const updateFileBookmarksBulk = (
 
 export const saveCsv = (filename: string, content: string) =>
   invoke<void>("save_csv", { filename, content });
+
+export const exportBookmarks = (bookmarks: Bookmark[], filename: string) =>
+  invoke<void>("export_bookmarks", { bookmarks, filename });

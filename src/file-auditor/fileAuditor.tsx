@@ -16,6 +16,7 @@ import { BookmarkIcon, FolderOpenIcon } from "@phosphor-icons/react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { listen } from "@tauri-apps/api/event";
 import { useAppSettings } from "../core/hooks/useAppSettings";
 import { DEFAULT_BOOKMARK_COLOR_OPTIONS } from "../types/common";
 import * as auditorApi from "../core/api/fileAuditorApi";
@@ -34,12 +35,59 @@ function toAccelerator(key: string): string {
   return key;
 }
 
+type GroupFile = AuditFileEntry & { globalIdx: number };
+
+// Groups files by their folder relative to `folderPath`, sorted the same
+// way the file list is displayed ("." root first, then alphabetically).
+// Shared by the on-screen file list and by session resume, so resuming
+// can locate a file's *sorted position* the same way the UI computes it.
+function buildFileGroups(
+  files: AuditFileEntry[],
+  folderPath: string | null,
+): { relFolder: string; files: GroupFile[] }[] {
+  if (!folderPath || !files.length) return [];
+  const sep = folderPath.includes("\\") ? "\\" : "/";
+  const map = new Map<string, GroupFile[]>();
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    const parentFull = file.path.substring(0, file.path.lastIndexOf(sep));
+    const relFolder = parentFull.startsWith(folderPath)
+      ? parentFull.slice(folderPath.length).replace(/^[/\\]/, "") || "."
+      : parentFull;
+    const group = map.get(relFolder);
+    if (group) group.push({ ...file, globalIdx: i });
+    else map.set(relFolder, [{ ...file, globalIdx: i }]);
+  }
+  return Array.from(map.entries())
+    .sort(([a], [b]) => {
+      if (a === ".") return -1;
+      if (b === ".") return 1;
+      return a.localeCompare(b);
+    })
+    .map(([relFolder, files]) => ({ relFolder, files }));
+}
+
+function buildSortedIndices(
+  files: AuditFileEntry[],
+  folderPath: string | null,
+): number[] {
+  return buildFileGroups(files, folderPath).flatMap((g) =>
+    g.files.map((f) => f.globalIdx),
+  );
+}
+
 const SESSION_KEY = "fileAuditor_session";
 type SavedSession = {
   folderPath: string;
   index: number;
   total: number;
   displayIndex?: number;
+  // Identify the current file by content (size + mtime) hash, and by path
+  // as a fallback, so resuming after the folder changed (a file was
+  // renamed/added/removed while away) still lands on the right file
+  // instead of a raw array index that may now point elsewhere.
+  path?: string;
+  hash?: string;
 };
 const loadSession = (): SavedSession | null => {
   try {
@@ -53,10 +101,12 @@ const saveSession = (
   index: number,
   total: number,
   displayIndex?: number,
+  path?: string,
+  hash?: string,
 ) =>
   localStorage.setItem(
     SESSION_KEY,
-    JSON.stringify({ folderPath, index, total, displayIndex }),
+    JSON.stringify({ folderPath, index, total, displayIndex, path, hash }),
   );
 const clearSession = () => localStorage.removeItem(SESSION_KEY);
 
@@ -77,6 +127,12 @@ const FileAuditor = () => {
     setSavedSession(loadSession());
   }, []);
 
+  useEffect(() => {
+    return () => {
+      auditorApi.stopWatchingFolder().catch(() => {});
+    };
+  }, []);
+
   const autoOpenRef = useRef(true);
   const trackingEnabledRef = useRef(false);
   const sortedIndicesRef = useRef<number[]>([]);
@@ -94,30 +150,10 @@ const FileAuditor = () => {
   const filesRef = useRef<AuditFileEntry[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  type GroupFile = AuditFileEntry & { globalIdx: number };
-  const fileGroups = useMemo(() => {
-    if (!folderPath || !files.length)
-      return [] as { relFolder: string; files: GroupFile[] }[];
-    const sep = folderPath.includes("\\") ? "\\" : "/";
-    const map = new Map<string, GroupFile[]>();
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      const parentFull = file.path.substring(0, file.path.lastIndexOf(sep));
-      const relFolder = parentFull.startsWith(folderPath)
-        ? parentFull.slice(folderPath.length).replace(/^[/\\]/, "") || "."
-        : parentFull;
-      const group = map.get(relFolder);
-      if (group) group.push({ ...file, globalIdx: i });
-      else map.set(relFolder, [{ ...file, globalIdx: i }]);
-    }
-    return Array.from(map.entries())
-      .sort(([a], [b]) => {
-        if (a === ".") return -1;
-        if (b === ".") return 1;
-        return a.localeCompare(b);
-      })
-      .map(([relFolder, files]) => ({ relFolder, files }));
-  }, [files, folderPath]);
+  const fileGroups = useMemo(
+    () => buildFileGroups(files, folderPath),
+    [files, folderPath],
+  );
 
   const sortedPos = useMemo(
     () =>
@@ -128,11 +164,14 @@ const FileAuditor = () => {
   useEffect(() => {
     indexRef.current = index;
     if (isAuditing && folderPath) {
+      const current = filesRef.current[index];
       saveSession(
         folderPath,
         index,
         filesRef.current.length,
         sortedPos >= 0 ? sortedPos : undefined,
+        current?.path,
+        current?.hash,
       );
     }
   }, [index, isAuditing, folderPath, sortedPos]);
@@ -180,58 +219,14 @@ const FileAuditor = () => {
     if (idx !== -1) rowVirtualizer.scrollToIndex(idx, { align: "center" });
   }, [index]);
 
-  const jumpTo = useCallback(async (idx: number) => {
+  // Removes the file at `idx` (from an explicit delete, or a watcher-detected
+  // external delete) and, if it was the current file, advances to the next
+  // one in sorted order. If a different file was removed, the current
+  // selection is kept pointed at the same file.
+  const removeFileAt = useCallback(async (idx: number) => {
     const f = filesRef.current;
-    if (!f[idx]) return;
-    if (
-      trackingEnabledRef.current &&
-      idx !== indexRef.current &&
-      f[indexRef.current]
-    )
-      await auditorApi.closeTrackedFile(f[indexRef.current].path);
-    indexRef.current = idx;
-    setIndex(idx);
-    if (autoOpenRef.current) {
-      await auditorApi.openAuditFile(f[idx].path, trackingEnabledRef.current);
-      setViewerOpen(true);
-    }
-  }, []);
-
-  const currentFile = isAuditing ? (files[index] ?? null) : null;
-  const currentBookmark = currentFile
-    ? globalBookmarks?.find((b) => b.hash === currentFile.hash)
-    : null;
-
-  const navigate = useCallback(async (delta: number) => {
-    const f = filesRef.current;
-    const order = sortedIndicesRef.current;
-    if (!f.length || !order.length) return;
-    const currentPos = order.indexOf(indexRef.current);
-    const startPos = currentPos === -1 ? 0 : currentPos;
-    const nextPos = Math.max(0, Math.min(startPos + delta, order.length - 1));
-    const next = order[nextPos];
-    if (trackingEnabledRef.current && f[indexRef.current])
-      await auditorApi.closeTrackedFile(f[indexRef.current].path);
-    indexRef.current = next;
-    setIndex(next);
-    if (autoOpenRef.current) {
-      await auditorApi.openAuditFile(f[next].path, trackingEnabledRef.current);
-      setViewerOpen(true);
-    }
-  }, []);
-
-  const deleteFile = useCallback(async () => {
-    const f = filesRef.current;
-    const idx = indexRef.current;
     const file = f[idx];
     if (!file) return;
-
-    try {
-      await auditorApi.deleteToTrash(file.path);
-    } catch (err) {
-      console.error("Delete failed:", err);
-      return;
-    }
 
     const remaining = f.filter((_, i) => i !== idx);
     filesRef.current = remaining;
@@ -243,21 +238,27 @@ const FileAuditor = () => {
       return;
     }
 
-    // Find next file in sorted visual order, skipping the deleted entry.
+    // Find next file in sorted visual order, skipping the removed entry.
     // sortedIndicesRef still has old indices; map them to remaining via path lookup.
     const remainingPaths = new Set(remaining.map((x) => x.path));
     const nextSorted = sortedIndicesRef.current
       .filter((gi) => f[gi] && remainingPaths.has(f[gi].path))
       .map((gi) => remaining.findIndex((x) => x.path === f[gi].path));
     const sortedPos = sortedIndicesRef.current.indexOf(idx);
-    // Pick the candidate at the same sorted position, or the last one
-    const nextIdx =
-      nextSorted[Math.min(sortedPos, nextSorted.length - 1)] ??
-      Math.min(idx, remaining.length - 1);
+
+    const wasCurrent = idx === indexRef.current;
+    let nextIdx = wasCurrent
+      ? (nextSorted[Math.min(sortedPos, nextSorted.length - 1)] ??
+        Math.min(idx, remaining.length - 1))
+      : remaining.findIndex((x) => x.path === f[indexRef.current]?.path);
+    if (nextIdx === -1)
+      nextIdx =
+        nextSorted[Math.min(sortedPos, nextSorted.length - 1)] ??
+        Math.min(idx, remaining.length - 1);
 
     indexRef.current = nextIdx;
     setIndex(nextIdx);
-    if (autoOpenRef.current) {
+    if (wasCurrent && autoOpenRef.current) {
       await auditorApi.openAuditFile(
         remaining[nextIdx].path,
         trackingEnabledRef.current,
@@ -265,6 +266,131 @@ const FileAuditor = () => {
       setViewerOpen(true);
     }
   }, []);
+
+  // Updates the path/name of a file that was renamed externally (e.g. by an
+  // image viewer correcting a mismatched extension) without disturbing the
+  // current selection.
+  const renameFileInPlace = useCallback((fromPath: string, toPath: string) => {
+    const f = filesRef.current;
+    const idx = f.findIndex((x) => x.path === fromPath);
+    if (idx === -1) return;
+    const sep = toPath.includes("\\") ? "\\" : "/";
+    const name = toPath.slice(toPath.lastIndexOf(sep) + 1);
+    const updated = f.map((x, i) =>
+      i === idx ? { ...x, path: toPath, name } : x,
+    );
+    filesRef.current = updated;
+    setFiles(updated);
+  }, []);
+
+  useEffect(() => {
+    let unlistenRenamed: (() => void) | null = null;
+    let unlistenRemoved: (() => void) | null = null;
+
+    listen<{ fromPath: string; toPath: string }>(
+      "audit-file-renamed",
+      (event) => {
+        renameFileInPlace(event.payload.fromPath, event.payload.toPath);
+        auditorApi.renameTrackedFile(
+          event.payload.fromPath,
+          event.payload.toPath,
+        );
+      },
+    ).then((fn) => (unlistenRenamed = fn));
+
+    listen<{ path: string }>("audit-file-removed", (event) => {
+      const idx = filesRef.current.findIndex(
+        (x) => x.path === event.payload.path,
+      );
+      if (idx !== -1) removeFileAt(idx);
+    }).then((fn) => (unlistenRemoved = fn));
+
+    return () => {
+      if (unlistenRenamed) unlistenRenamed();
+      if (unlistenRemoved) unlistenRemoved();
+    };
+  }, [renameFileInPlace, removeFileAt]);
+
+  const jumpTo = useCallback(
+    async (idx: number) => {
+      const f = filesRef.current;
+      if (!f[idx]) return;
+      if (
+        trackingEnabledRef.current &&
+        idx !== indexRef.current &&
+        f[indexRef.current]
+      )
+        await auditorApi.closeTrackedFile(f[indexRef.current].path);
+      indexRef.current = idx;
+      setIndex(idx);
+      if (autoOpenRef.current) {
+        try {
+          await auditorApi.openAuditFile(
+            f[idx].path,
+            trackingEnabledRef.current,
+          );
+          setViewerOpen(true);
+        } catch (err) {
+          if (err === "file_not_found") await removeFileAt(idx);
+          else console.error("Open failed:", err);
+        }
+      }
+    },
+    [removeFileAt],
+  );
+
+  const currentFile = isAuditing ? (files[index] ?? null) : null;
+  const currentBookmark = currentFile
+    ? globalBookmarks?.find((b) => b.hash === currentFile.hash)
+    : null;
+
+  const navigate = useCallback(
+    async (delta: number) => {
+      const f = filesRef.current;
+      const order = sortedIndicesRef.current;
+      if (!f.length || !order.length) return;
+      const currentPos = order.indexOf(indexRef.current);
+      const startPos = currentPos === -1 ? 0 : currentPos;
+      const nextPos = Math.max(0, Math.min(startPos + delta, order.length - 1));
+      const next = order[nextPos];
+      if (trackingEnabledRef.current && f[indexRef.current])
+        await auditorApi.closeTrackedFile(f[indexRef.current].path);
+      indexRef.current = next;
+      setIndex(next);
+      if (autoOpenRef.current) {
+        try {
+          await auditorApi.openAuditFile(
+            f[next].path,
+            trackingEnabledRef.current,
+          );
+          setViewerOpen(true);
+        } catch (err) {
+          if (err === "file_not_found") await removeFileAt(next);
+          else console.error("Open failed:", err);
+        }
+      }
+    },
+    [removeFileAt],
+  );
+
+  const deleteFile = useCallback(async () => {
+    const idx = indexRef.current;
+    const file = filesRef.current[idx];
+    if (!file) return;
+
+    try {
+      await auditorApi.deleteToTrash(file.path);
+    } catch (err) {
+      if (err === "file_not_found") {
+        await removeFileAt(idx);
+      } else {
+        console.error("Delete failed:", err);
+      }
+      return;
+    }
+
+    await removeFileAt(idx);
+  }, [removeFileAt]);
 
   const setBookmark = useCallback(
     async (slot: number) => {
@@ -319,6 +445,7 @@ const FileAuditor = () => {
           await auditorApi.forgetTrackedFile(
             filesRef.current[indexRef.current].path,
           );
+        await auditorApi.stopWatchingFolder();
         clearSession();
         setIsAuditing(false);
       } else {
@@ -384,6 +511,7 @@ const FileAuditor = () => {
     setIndex(startIdx);
     indexRef.current = startIdx;
     setIsAuditing(true);
+    if (folderPath) await auditorApi.watchAuditFolder(folderPath);
     if (autoOpen) {
       await auditorApi.openAuditFile(
         files[startIdx].path,
@@ -401,10 +529,32 @@ const FileAuditor = () => {
       const result = await auditorApi.auditListFiles(savedSession.folderPath);
       setFiles(result);
       filesRef.current = result;
-      const resumeIdx = Math.min(savedSession.index, result.length - 1);
+
+      // Prefer relocating the exact file we left off on (matched by content
+      // hash, which survives a rename since it's derived from size+mtime,
+      // then by path as a secondary check) so a renamed/moved file doesn't
+      // land us somewhere else. Only if that file is genuinely gone do we
+      // fall back to the saved sorted position, re-resolved against the
+      // freshly loaded list, rather than reusing a raw array index that may
+      // now point at an unrelated file.
+      let resumeIdx = savedSession.hash
+        ? result.findIndex((f) => f.hash === savedSession.hash)
+        : -1;
+      if (resumeIdx === -1 && savedSession.path)
+        resumeIdx = result.findIndex((f) => f.path === savedSession.path);
+      if (resumeIdx === -1) {
+        const order = buildSortedIndices(result, savedSession.folderPath);
+        const pos = Math.min(
+          savedSession.displayIndex ?? savedSession.index,
+          order.length - 1,
+        );
+        resumeIdx =
+          order[pos] ?? Math.min(savedSession.index, result.length - 1);
+      }
       setIndex(resumeIdx);
       indexRef.current = resumeIdx;
       setIsAuditing(true);
+      await auditorApi.watchAuditFolder(savedSession.folderPath);
       if (autoOpenRef.current && result[resumeIdx]) {
         await auditorApi.openAuditFile(
           result[resumeIdx].path,
@@ -445,6 +595,7 @@ const FileAuditor = () => {
                 await auditorApi.forgetTrackedFile(
                   filesRef.current[indexRef.current].path,
                 );
+              await auditorApi.stopWatchingFolder();
               clearSession();
               setIsAuditing(false);
             }}
@@ -657,6 +808,7 @@ const FileAuditor = () => {
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     auditorApi.revealInExplorer(file.path);
+                                    jumpTo(file.globalIdx);
                                   }}
                                 >
                                   <FolderOpenIcon size={12} />

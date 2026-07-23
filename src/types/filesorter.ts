@@ -3,6 +3,8 @@ import { FileEntryBase } from "./common";
 /** File entry used in sorter */
 export type SorterFileEntry = FileEntryBase & {
   size: number;
+  /** [start, end) byte ranges of detected noise substrings within the file name */
+  noiseRanges: [number, number][];
 };
 
 /** Individual file move operation */
@@ -12,6 +14,7 @@ export type SortOperation = {
   destinationFolder: string;
   reason: string;
   isNewFolder: boolean;
+  isManualGroup: boolean;
 };
 
 /** Node in the sort preview tree */
@@ -24,6 +27,8 @@ export type SortTreeNode = {
   // optional overlay from preview
   operation?: SortOperation;
   isNew?: boolean;
+  isManualGroup?: boolean;
+  noiseRanges?: [number, number][];
 };
 
 /** State for the File Sorter */
@@ -43,4 +48,13 @@ export type FileSorterState = {
   hasRestorePoint: boolean;
   excludedPaths: Set<string>;
   forcedTargets: Map<string, string>;
+  manualGroupNames: string[];
+};
+
+/** Sorter-specific settings (noise pattern list used to strip filename noise before matching) */
+export type FileSorterSettings = {
+  noisePatterns: string[];
+  caseSensitive: boolean;
+  autoGroupSimilar: boolean;
+  substringMatch: boolean;
 };

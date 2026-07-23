@@ -1,13 +1,31 @@
 use crate::models::common::hash_from_meta;
 use chrono::DateTime;
 use ignore::WalkBuilder;
+use notify::event::{ModifyKind, RemoveKind, RenameMode};
+use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tauri::Emitter;
 use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
 
 pub struct TrackedProcessMap(pub Mutex<HashMap<String, usize>>);
+pub struct WatcherState(pub Mutex<Option<RecommendedWatcher>>);
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RenamedPayload {
+    from_path: String,
+    to_path: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RemovedPayload {
+    path: String,
+}
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -99,8 +117,89 @@ pub async fn audit_list_files(path: String) -> Result<Vec<AuditFileEntry>, Strin
     .map_err(|e| e.to_string())
 }
 
+/// Watch the audited folder so external renames/deletes (e.g. a viewer
+/// correcting a mismatched extension) are reflected without the user
+/// having to hit a stale path first.
+#[tauri::command]
+pub fn watch_audit_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let state = app.state::<WatcherState>();
+    *state.0.lock().unwrap() = None;
+
+    let app_handle = app.clone();
+    let pending_rename: Arc<Mutex<Option<(String, Instant)>>> = Arc::new(Mutex::new(None));
+
+    let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
+        let event = match res {
+            Ok(e) => e,
+            Err(_) => return,
+        };
+        match event.kind {
+            EventKind::Modify(ModifyKind::Name(RenameMode::Both)) => {
+                if event.paths.len() == 2 {
+                    let from_path = event.paths[0].to_string_lossy().to_string();
+                    let to_path = event.paths[1].to_string_lossy().to_string();
+                    let _ = app_handle.emit(
+                        "audit-file-renamed",
+                        RenamedPayload { from_path, to_path },
+                    );
+                }
+            }
+            EventKind::Modify(ModifyKind::Name(RenameMode::From)) => {
+                if let Some(p) = event.paths.first() {
+                    *pending_rename.lock().unwrap() =
+                        Some((p.to_string_lossy().to_string(), Instant::now()));
+                }
+            }
+            EventKind::Modify(ModifyKind::Name(RenameMode::To)) => {
+                if let Some(p) = event.paths.first() {
+                    let to_path = p.to_string_lossy().to_string();
+                    let mut pending = pending_rename.lock().unwrap();
+                    if let Some((from_path, at)) = pending.take() {
+                        if at.elapsed() < Duration::from_secs(2) {
+                            let _ = app_handle.emit(
+                                "audit-file-renamed",
+                                RenamedPayload { from_path, to_path },
+                            );
+                        }
+                    }
+                }
+            }
+            EventKind::Remove(RemoveKind::File) | EventKind::Remove(RemoveKind::Any) => {
+                for p in &event.paths {
+                    let _ = app_handle.emit(
+                        "audit-file-removed",
+                        RemovedPayload {
+                            path: p.to_string_lossy().to_string(),
+                        },
+                    );
+                }
+            }
+            _ => {}
+        }
+    })
+    .map_err(|e| e.to_string())?;
+
+    watcher
+        .watch(std::path::Path::new(&path), RecursiveMode::Recursive)
+        .map_err(|e| e.to_string())?;
+
+    *state.0.lock().unwrap() = Some(watcher);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn stop_watching_folder(app: tauri::AppHandle) -> Result<(), String> {
+    let state = app.state::<WatcherState>();
+    *state.0.lock().unwrap() = None;
+    Ok(())
+}
+
 #[tauri::command]
 pub fn open_audit_file(app: tauri::AppHandle, path: String, track: bool) -> Result<(), String> {
+    if !std::path::Path::new(&path).exists() {
+        return Err("file_not_found".to_string());
+    }
+
     #[cfg(target_os = "windows")]
     if track {
         use windows::core::PCWSTR;
@@ -158,6 +257,22 @@ pub fn forget_tracked_file(app: tauri::AppHandle, path: String) -> Result<(), St
     Ok(())
 }
 
+/// Re-key a tracked process entry after an external rename, so a later
+/// close/kill lookup by the new path still finds the tracked handle.
+#[tauri::command]
+pub fn rename_tracked_file(
+    app: tauri::AppHandle,
+    from_path: String,
+    to_path: String,
+) -> Result<(), String> {
+    let map = app.state::<TrackedProcessMap>();
+    let mut map = map.0.lock().unwrap();
+    if let Some(handle_raw) = map.remove(&from_path) {
+        map.insert(to_path, handle_raw);
+    }
+    Ok(())
+}
+
 /// Remove from map and kill the viewer process.
 /// Used when navigating — close current file before opening the next.
 #[tauri::command]
@@ -178,6 +293,10 @@ pub fn close_tracked_file(app: tauri::AppHandle, path: String) -> Result<(), Str
 
 #[tauri::command]
 pub fn delete_to_trash(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    if !std::path::Path::new(&path).exists() {
+        return Err("file_not_found".to_string());
+    }
+
     #[cfg(target_os = "windows")]
     {
         let map = app.state::<TrackedProcessMap>();

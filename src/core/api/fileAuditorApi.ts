@@ -24,8 +24,19 @@ export const forgetTrackedFile = (path: string): Promise<void> =>
 export const closeTrackedFile = (path: string): Promise<void> =>
   invoke<void>("close_tracked_file", { path });
 
+export const renameTrackedFile = (
+  fromPath: string,
+  toPath: string,
+): Promise<void> => invoke<void>("rename_tracked_file", { fromPath, toPath });
+
 export const deleteToTrash = (path: string): Promise<void> =>
   invoke<void>("delete_to_trash", { path });
 
 export const revealInExplorer = (path: string): Promise<void> =>
   invoke<void>("reveal_in_explorer", { path });
+
+export const watchAuditFolder = (path: string): Promise<void> =>
+  invoke<void>("watch_audit_folder", { path });
+
+export const stopWatchingFolder = (): Promise<void> =>
+  invoke<void>("stop_watching_folder");

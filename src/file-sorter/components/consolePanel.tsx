@@ -95,9 +95,9 @@ const ConsolePanel = ({ currentPath, searchQuery = "" }: ConsolePanelProps) => {
       radius="md"
       bg="dark.8"
       style={{
-        height: "25vh",
-        minHeight: 160,
-        maxHeight: 320,
+        height: "18.75vh",
+        minHeight: 120,
+        maxHeight: 240,
         display: "flex",
         flexDirection: "column",
         overflow: "hidden",

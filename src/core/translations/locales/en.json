@@ -256,6 +256,34 @@
     "consolePanel": {
       "awaitingFolder": "Awaiting folder...",
       "directorySet": "Directory set: {{path}}"
+    },
+    "manualGroups": {
+      "title": "Manual Groups",
+      "description": "Declare a target folder name so matching files group into it, even if the folder doesn't exist yet.",
+      "inputPlaceholder": "e.g. Oshi No Ko",
+      "removeTooltip": "Remove group",
+      "emptyState": "No manual groups declared.",
+      "manualGroupBadge": "Manual Group",
+      "manualGroupBadgeTooltip": "This folder was declared as a manual group",
+      "copyAllTooltip": "Copy all group names to clipboard",
+      "bulkImportTooltip": "Bulk import group names",
+      "bulkImportPlaceholder": "Paste one group name per line"
+    },
+    "noisePatterns": {
+      "title": "Noise Patterns",
+      "description": "Regex patterns stripped from filenames before similarity matching (e.g. chapter/volume numbers, brackets).",
+      "inputPlaceholder": "Add a regex pattern…",
+      "removeTooltip": "Remove pattern",
+      "invalidPattern": "Invalid regex pattern"
+    },
+    "matchingOptions": {
+      "title": "Matching Options",
+      "description": "General options that affect how filenames are compared for grouping.",
+      "caseSensitiveLabel": "Case-sensitive matching",
+      "autoGroupSimilarLabel": "Auto-group similar files",
+      "autoGroupSimilarDescription": "When you force or drag a file into a folder, other similarly-named files will follow into it too, unless they're already forced elsewhere.",
+      "substringMatchLabel": "Substring match",
+      "substringMatchDescription": "A folder name that appears literally inside a filename (3+ characters) forces a match, regardless of the similarity threshold."
     }
   },
   "settings": {
@@ -308,6 +336,12 @@
       "title": "Data Folder",
       "description": "Contains store.json (bookmarks, settings) and presets. Open it to make backups or migrate your data.",
       "openButton": "Open AppData folder"
+    },
+    "globalBookmarks": {
+      "title": "Global Bookmarks",
+      "description": "Export your global bookmarks (used by File Randomiser and File Auditor) to a JSON file.",
+      "exportButton": "Export global bookmarks",
+      "noBookmarks": "No global bookmarks to export."
     }
   },
   "fileAuditorSettings": {
@@ -367,6 +401,14 @@
       "localLabel": "Local",
       "globalLabel": "Global"
     },
+    "presetBookmarkExport": {
+      "title": "Preset Bookmarks",
+      "description": "Export a preset's bookmarks to a JSON file.",
+      "presetSelectLabel": "Preset",
+      "presetSelectPlaceholder": "Select a preset",
+      "exportButton": "Export preset bookmarks",
+      "noBookmarks": "This preset has no bookmarks to export."
+    },
     "historyRetention": {
       "title": "History Retention",
       "description": "How long to keep pick history on disk. Older entries are pruned on app start and on every pick.",
@@ -395,6 +437,12 @@
       "title": "Debug Scores",
       "description": "Show pick probability scores inline in the file tree. Useful for verifying bookmark weights and randomness behaviour.",
       "checkboxLabel": "Show scores in file tree"
+    },
+    "bookmarkVisibility": {
+      "title": "Bookmark Visibility",
+      "description": "Control when bookmark badges are shown in the file tree.",
+      "hideUntilHoverLabel": "Hide bookmark badges until hovered",
+      "showWhenSelectedLabel": "Show bookmark badge for the currently selected file"
     }
   }
 }

@@ -38,6 +38,8 @@ interface FileTreeProps {
     isGlobal: boolean,
   ) => void;
   bookmarkColors?: string[];
+  hideBookmarksUntilHover?: boolean;
+  showBookmarkWhenSelected?: boolean;
   showWeights?: boolean;
   // path → multiplier; local (preset-scoped) and global weights
   localPathWeights?: Record<string, number>;
@@ -222,6 +224,8 @@ const FileTree = forwardRef<FileTreeHandle, FileTreeProps>(
       showWeights = false,
       onBookmarkChangeBulk,
       bookmarkColors,
+      hideBookmarksUntilHover = false,
+      showBookmarkWhenSelected = false,
       localPathWeights = {},
       globalPathWeights = {},
       onLocalPathWeightChange,
@@ -665,6 +669,9 @@ const FileTree = forwardRef<FileTreeHandle, FileTreeProps>(
                 onBookmarkChangeGlobal(node.file!, color)
               }
               currentBookmark={node.file.bookmark || undefined}
+              isCurrent={isCurrent}
+              hideBookmarksUntilHover={hideBookmarksUntilHover}
+              showBookmarkWhenSelected={showBookmarkWhenSelected}
             />
           )}
 
@@ -683,6 +690,7 @@ const FileTree = forwardRef<FileTreeHandle, FileTreeProps>(
           {node.children && (
             <ItemActions
               bookmarkColors={bookmarkColors}
+              hideBookmarksUntilHover={hideBookmarksUntilHover}
               onOpenFolder={() => randomiserApi.openPath(node.path)}
               onBookmarkChange={(color) =>
                 handleFolderBookmark(node, color, false)

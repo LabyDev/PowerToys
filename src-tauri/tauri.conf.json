@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "PowerToys",
-  "version": "3.6.1",
+  "productName": "Labys PowerToys",
+  "version": "3.7.0",
   "identifier": "eu.laby.powertoys",
 
   "build": {
@@ -15,10 +15,11 @@
   "app": {
     "windows": [
       {
-        "title": "PowerToys",
+        "title": "Labys PowerToys",
         "width": 1000,
         "height": 620,
         "center": true,
+        "dragDropEnabled": false,
         "windowEffects": {
           "effects": ["mica"],
           "state": "active"
@@ -34,7 +35,7 @@
     "active": true,
     "targets": ["nsis", "appimage", "deb", "rpm"],
     "shortDescription": "A personal utility toolkit",
-    "longDescription": "PowerToys is a collection of personal utilities built using Tauri.",
+    "longDescription": "Labys PowerToys is a collection of personal utilities built using Tauri.",
     "copyright": "© 2026 Laby",
     "category": "Utility",
     "licenseFile": "../LICENSE",
@@ -45,6 +46,9 @@
       "icons/icon.ico"
     ],
     "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
       "nsis": {
         "installMode": "both"
       }

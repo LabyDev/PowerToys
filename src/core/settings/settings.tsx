@@ -10,7 +10,7 @@ import {
   Group,
   Alert,
 } from "@mantine/core";
-import { FolderOpenIcon } from "@phosphor-icons/react";
+import { FolderOpenIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { useAppSettings } from "../hooks/useAppSettings";
 import {
@@ -21,6 +21,7 @@ import {
   openSettingsFolder,
   restartApp,
 } from "../api/appSettingsApi";
+import { exportBookmarks } from "../api/fileRandomiserApi";
 import {
   DarkModeOption,
   AppSettings,
@@ -31,7 +32,7 @@ import i18n from "../translations/i18";
 
 const AppSettingsPage = () => {
   const { t } = useTranslation();
-  const { settings, setSettings } = useAppSettings();
+  const { settings, setSettings, globalBookmarks } = useAppSettings();
   const [pendingChange, setPendingChange] = useState(false);
 
   const handleDarkModeChange = async (value: DarkModeOption) => {
@@ -79,6 +80,14 @@ const AppSettingsPage = () => {
       await openSettingsFolder();
     } catch (err) {
       console.error("Failed to open settings folder:", err);
+    }
+  };
+
+  const handleExportGlobalBookmarks = async () => {
+    try {
+      await exportBookmarks(globalBookmarks, "bookmarks-global.json");
+    } catch (err) {
+      console.error("Failed to export global bookmarks:", err);
     }
   };
 
@@ -170,6 +179,26 @@ const AppSettingsPage = () => {
                 {t("settingsPage.dataFolder.openButton")}
               </Button>
             </Group>
+
+            <Divider mt="sm" />
+
+            <Title order={5} mt="sm">{t("settingsPage.globalBookmarks.title")}</Title>
+            <Text size="sm" c="dimmed">{t("settingsPage.globalBookmarks.description")}</Text>
+            <Group gap="sm">
+              <Button
+                variant="light"
+                leftSection={<DownloadSimpleIcon size={16} />}
+                onClick={handleExportGlobalBookmarks}
+                disabled={globalBookmarks.length === 0}
+              >
+                {t("settingsPage.globalBookmarks.exportButton")}
+              </Button>
+            </Group>
+            {globalBookmarks.length === 0 && (
+              <Text size="xs" c="dimmed">
+                {t("settingsPage.globalBookmarks.noBookmarks")}
+              </Text>
+            )}
 
             {pendingChange && (
               <Alert

@@ -8,6 +8,8 @@ pub struct SorterFileEntry {
     pub name: String,
     pub is_dir: bool,
     pub size: u64,
+    #[serde(default)]
+    pub noise_ranges: Vec<(usize, usize)>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -18,6 +20,7 @@ pub struct SortOperation {
     pub destination_folder: String,
     pub reason: String,
     pub is_new_folder: bool,
+    pub is_manual_group: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -40,6 +43,8 @@ pub struct FileSorterState {
     pub has_restore_point: bool,
     pub excluded_paths: HashSet<String>,
     pub forced_targets: HashMap<String, String>,
+    #[serde(default)]
+    pub manual_group_names: Vec<String>,
 }
 
 impl Default for FileSorterState {
@@ -58,6 +63,7 @@ impl Default for FileSorterState {
             has_restore_point: false,
             excluded_paths: HashSet::new(),
             forced_targets: HashMap::new(),
+            manual_group_names: vec![],
         }
     }
 }

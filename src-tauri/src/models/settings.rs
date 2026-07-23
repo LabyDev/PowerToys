@@ -46,6 +46,8 @@ pub struct FileRandomiserSettings {
     /// History retention window in days. 0 = keep forever.
     pub history_retention_days: u32,
     pub persist_recency: bool,
+    pub hide_bookmarks_until_hover: bool,
+    pub show_bookmark_when_selected: bool,
 }
 
 impl Default for FileRandomiserSettings {
@@ -59,6 +61,8 @@ impl Default for FileRandomiserSettings {
             path_weights_enabled: false,
             history_retention_days: 180,
             persist_recency: false,
+            hide_bookmarks_until_hover: false,
+            show_bookmark_when_selected: false,
         }
     }
 }
@@ -134,6 +138,37 @@ impl Default for FileAuditorKeybinds {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+pub struct FileSorterSettings {
+    /// Regex fragments (OR'd together) stripped from filenames before similarity matching.
+    pub noise_patterns: Vec<String>,
+    /// When true, filename matching preserves case instead of lowercasing.
+    pub case_sensitive: bool,
+    /// When true, folders a file was manually forced/dragged into become
+    /// match candidates for other similarly-named unassigned files.
+    pub auto_group_similar: bool,
+    /// When true, a candidate folder whose normalized name (>= 3 chars)
+    /// appears as a literal substring of a file's normalized name is
+    /// treated as a full match, bypassing the similarity threshold.
+    pub substring_match: bool,
+}
+
+impl Default for FileSorterSettings {
+    fn default() -> Self {
+        Self {
+            noise_patterns: vec![
+                r"(?i)\b(chapter|ch\.?|vol\.?|volume|episode|ep\.?|part|pt\.?)\s*\d+\b".into(),
+                r"[-_\[\]()]+".into(),
+                r"\b\d+\b".into(),
+            ],
+            case_sensitive: false,
+            auto_group_similar: false,
+            substring_match: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct FileAuditorSettings {
     pub allow_process_tracking: bool,
     pub global_close_viewer_shortcut: bool,
@@ -158,6 +193,7 @@ pub struct AppSettings {
     pub custom_background: Option<String>,
     pub file_randomiser: FileRandomiserSettings,
     pub file_auditor: FileAuditorSettings,
+    pub file_sorter: FileSorterSettings,
     pub bookmark_colors: Vec<BookmarkColorOption>,
 }
 
@@ -169,6 +205,7 @@ impl Default for AppSettings {
             custom_background: None,
             file_randomiser: Default::default(),
             file_auditor: Default::default(),
+            file_sorter: Default::default(),
             bookmark_colors: vec![
                 BookmarkColorOption {
                     hex: "#FF6B6B".to_string(),

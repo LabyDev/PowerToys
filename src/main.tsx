@@ -32,6 +32,11 @@ function Root() {
   );
 }
 
+// Disable the native browser context menu (right-click) app-wide — this is a
+// desktop app, not a webpage, and the default menu exposes things like
+// "Print" that make no sense here.
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <Root />

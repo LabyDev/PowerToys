@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   Box,
   Group,
@@ -17,11 +17,15 @@ import Section from "../common/section";
 import FileSorterToolbar from "./components/toolbar";
 import SortPreviewTree from "./components/sortPreviewTree";
 import ConsolePanel from "./components/consolePanel";
+import ManualGroups from "./components/manualGroups";
+import NoisePatterns from "./components/noisePatterns";
+import MatchingOptions from "./components/matchingOptions";
 import { FileSorterState } from "../types/filesorter";
 import { formatBytes } from "../utils/formatBytes";
 import { buildSortPreviewTree } from "../core/utilities/buildSortPreviewTree";
 import {
   getSortPreview,
+  replanSort,
   logFrontend,
   setSimilarityThreshold,
   selectSortDirectory,
@@ -47,31 +51,44 @@ const FileSorter = () => {
     files: [],
     excludedPaths: new Set(),
     forcedTargets: new Map(),
+    manualGroupNames: [],
   });
 
   const [similarity, setSimilarity] = useState(state.similarityThreshold);
   const [debouncedSimilarity] = useDebouncedValue(similarity, 300);
   const [query, setQuery] = useState("");
 
-  // Fetch full state from backend
-  const fetchFullState = async () => {
-    if (!state.currentPath) return;
-
-    const backendState: FileSorterState & {
+  // Applies a FileSorterState payload from the backend to component state
+  const applyBackendState = (
+    backendState: FileSorterState & {
       excludedPaths?: string[];
       forcedTargets?: Record<string, string>;
-    } = await getSortPreview(
-      state.currentPath,
-      state.similarityThreshold,
-      state,
-    );
-
+    },
+  ) => {
     setState({
       ...backendState,
       excludedPaths: new Set(backendState.excludedPaths || []),
       forcedTargets: new Map(Object.entries(backendState.forcedTargets || {})),
     });
     setSimilarity(backendState.similarityThreshold);
+  };
+
+  // Fetch full state from backend (re-crawls the filesystem)
+  const fetchFullState = async () => {
+    if (!state.currentPath) return;
+    const backendState = await getSortPreview(
+      state.currentPath,
+      state.similarityThreshold,
+      state,
+    );
+    applyBackendState(backendState);
+  };
+
+  // Rebuild the plan without re-crawling the filesystem
+  const fetchReplan = async () => {
+    if (!state.currentPath) return;
+    const backendState = await replanSort();
+    applyBackendState(backendState);
   };
 
   useEffect(() => {
@@ -92,7 +109,7 @@ const FileSorter = () => {
       setShowLoading(true);
       try {
         await setSimilarityThreshold(debouncedSimilarity);
-        await fetchFullState();
+        await fetchReplan();
       } finally {
         setShowLoading(false);
       }
@@ -101,11 +118,21 @@ const FileSorter = () => {
     applyThreshold();
   }, [debouncedSimilarity, state.currentPath]);
 
-  // Refresh preview
+  // Refresh preview (full re-crawl)
   const refreshPreview = async () => {
     setShowLoading(true);
     try {
       await fetchFullState();
+    } finally {
+      setShowLoading(false);
+    }
+  };
+
+  // Rebuild the plan only (no re-crawl) — for cheap UI changes
+  const replanPreview = async () => {
+    setShowLoading(true);
+    try {
+      await fetchReplan();
     } finally {
       setShowLoading(false);
     }
@@ -159,8 +186,13 @@ const FileSorter = () => {
     setShowLoading(true);
     try {
       await sortFiles(state.currentPath, similarity, state);
-      await refreshPreview();
+    } catch (e) {
+      logFrontend(`Sort failed: ${e}`);
     } finally {
+      // Backend clears the plan and re-crawls even on failure, so always
+      // refresh here to pick up the true post-move state instead of
+      // retrying against a stale plan.
+      await fetchReplan();
       setShowLoading(false);
     }
   };
@@ -171,21 +203,22 @@ const FileSorter = () => {
     setShowLoading(true);
     try {
       await restoreLastSort();
-      await refreshPreview();
+      await fetchReplan();
     } finally {
       setShowLoading(false);
     }
   };
 
-  const filteredPreviewTree = state.currentPath
-    ? buildSortPreviewTree(
-        state.currentPath,
-        state.files.filter((f) =>
-          f.name.toLowerCase().includes(query.toLowerCase()),
-        ),
-        state.preview,
-      )
-    : null;
+  const filteredPreviewTree = useMemo(() => {
+    if (!state.currentPath) return null;
+    return buildSortPreviewTree(
+      state.currentPath,
+      state.files.filter((f) =>
+        f.name.toLowerCase().includes(query.toLowerCase()),
+      ),
+      state.preview,
+    );
+  }, [state.currentPath, state.files, state.preview, query]);
 
   return (
     <Box p="md" h="92vh">
@@ -205,52 +238,41 @@ const FileSorter = () => {
 
         <Group align="stretch" style={{ flex: 1, minHeight: 0 }} wrap="nowrap">
           <Section title={t("fileSorter.title")} style={{ flex: 1 }}>
-            <ScrollArea h="100%" p="xs">
-              {filteredPreviewTree ? (
-                <SortPreviewTree
-                  root={filteredPreviewTree.root}
-                  plannedMovesBySource={
-                    filteredPreviewTree.plannedMovesBySource
-                  }
-                  searchQuery={query}
-                  excludedPaths={state.excludedPaths}
-                  forcedTargets={state.forcedTargets}
-                  refreshPreview={refreshPreview}
-                />
-              ) : (
+            {filteredPreviewTree ? (
+              <SortPreviewTree
+                root={filteredPreviewTree.root}
+                plannedMovesBySource={filteredPreviewTree.plannedMovesBySource}
+                searchQuery={query}
+                excludedPaths={state.excludedPaths}
+                forcedTargets={state.forcedTargets}
+                replanPreview={replanPreview}
+              />
+            ) : (
+              <ScrollArea h="100%" p="xs">
                 <Code block>
                   {state.currentPath
                     ? t("fileSorter.preview.ready")
                     : t("fileSorter.preview.selectDirectory")}
                 </Code>
-              )}
-            </ScrollArea>
+              </ScrollArea>
+            )}
           </Section>
 
           <Section
             title={t("fileSorter.configuration")}
-            style={{ width: 250, minWidth: 250 }}
+            style={{ width: 300, minWidth: 300 }}
           >
-            <Stack gap="md" style={{ height: "100%" }}>
-              <Box>
-                <Text size="sm" fw={500} mb="xs">
-                  {t("fileSorter.matchThreshold")}: {similarity}%
-                </Text>
-                <Slider
-                  value={similarity}
-                  onChange={setSimilarity}
-                  min={10}
-                  max={100}
-                  step={5}
+            <ScrollArea
+              style={{ height: "100%" }}
+              scrollbarSize={8}
+              type="auto"
+            >
+              <Stack gap="md" pr="sm">
+                <Divider
+                  label={t("fileSorter.stats.title") || "Stats"}
+                  labelPosition="center"
                 />
-              </Box>
 
-              <Divider
-                label={t("fileSorter.stats.title") || "Stats"}
-                labelPosition="center"
-              />
-
-              <ScrollArea style={{ maxHeight: "calc(100% - 100px)" }}>
                 <Stack gap="xs" style={{ width: "100%" }}>
                   <Badge
                     variant="light"
@@ -331,8 +353,45 @@ const FileSorter = () => {
                     {formatBytes(state.stats.totalSizeToMove)}
                   </Badge>
                 </Stack>
-              </ScrollArea>
-            </Stack>
+
+                <Divider />
+
+                <Box>
+                  <Text size="sm" fw={500} mb="xs">
+                    {t("fileSorter.matchThreshold")}: {similarity}%
+                  </Text>
+                  <Slider
+                    value={similarity}
+                    onChange={setSimilarity}
+                    min={10}
+                    max={100}
+                    step={5}
+                  />
+                </Box>
+
+                <Divider />
+
+                <MatchingOptions
+                  disabled={!state.currentPath}
+                  replanPreview={replanPreview}
+                />
+
+                <Divider />
+
+                <ManualGroups
+                  groupNames={state.manualGroupNames}
+                  disabled={!state.currentPath}
+                  replanPreview={replanPreview}
+                />
+
+                <Divider />
+
+                <NoisePatterns
+                  disabled={!state.currentPath}
+                  replanPreview={replanPreview}
+                />
+              </Stack>
+            </ScrollArea>
           </Section>
         </Group>
 

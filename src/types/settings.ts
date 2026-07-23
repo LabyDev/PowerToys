@@ -46,6 +46,8 @@ export type AppSettings = {
     pathWeightsEnabled?: boolean;
     historyRetentionDays: number;
     persistRecency?: boolean;
+    hideBookmarksUntilHover?: boolean;
+    showBookmarkWhenSelected?: boolean;
   };
   fileAuditor?: FileAuditorSettings;
   bookmarkColors: BookmarkColorOption[];

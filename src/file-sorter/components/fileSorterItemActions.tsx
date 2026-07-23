@@ -18,14 +18,14 @@ interface FileSorterItemActionsProps {
   path: string;
   isExcluded?: boolean;
   forcedTarget?: string;
-  refreshPreview: () => Promise<void>;
+  replanPreview: () => Promise<void>;
 }
 
 const FileSorterItemActions = ({
   path,
   isExcluded,
   forcedTarget,
-  refreshPreview,
+  replanPreview,
 }: FileSorterItemActionsProps) => {
   const [tooltipKey, setTooltipKey] = useState(0);
   const { t } = useTranslation();
@@ -37,7 +37,7 @@ const FileSorterItemActions = ({
       } else {
         await excludePath(path);
       }
-      await refreshPreview();
+      await replanPreview();
       setTooltipKey((k) => k + 1);
     } catch (err) {
       console.error("Failed to toggle exclude/include:", err);
@@ -47,7 +47,7 @@ const FileSorterItemActions = ({
   const handleForceTarget = async () => {
     try {
       await forceTarget(path);
-      await refreshPreview();
+      await replanPreview();
       setTooltipKey((k) => k + 1);
     } catch (err) {
       console.error("Failed to set/reset forced target:", err);

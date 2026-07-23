@@ -897,6 +897,12 @@ const FileRandomiser = () => {
                 ref={fileTreeRef}
                 nodes={fileTreeNodes}
                 bookmarkColors={bookmarkColorHexes}
+                hideBookmarksUntilHover={
+                  settings.fileRandomiser.hideBookmarksUntilHover ?? false
+                }
+                showBookmarkWhenSelected={
+                  settings.fileRandomiser.showBookmarkWhenSelected ?? false
+                }
                 setFreshCrawl={setFreshCrawl}
                 showWeights={
                   settings.fileRandomiser.pathWeightsEnabled ?? false

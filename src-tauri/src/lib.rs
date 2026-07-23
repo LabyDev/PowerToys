@@ -28,6 +28,7 @@ pub fn run() {
         .manage(fileauditorcommands::TrackedProcessMap(Mutex::new(
             std::collections::HashMap::new(),
         )))
+        .manage(fileauditorcommands::WatcherState(Mutex::new(None)))
         .setup(|app| {
             let handle = app.handle().clone();
             let stats_path = handle
@@ -75,6 +76,11 @@ pub fn run() {
             setting_commands::open_settings_folder,
             setting_commands::set_file_auditor_keybinds,
             setting_commands::toggle_auditor_process_tracking,
+            setting_commands::get_file_sorter_settings,
+            setting_commands::set_file_sorter_noise_patterns,
+            setting_commands::set_file_sorter_case_sensitive,
+            setting_commands::set_file_sorter_auto_group_similar,
+            setting_commands::set_file_sorter_substring_match,
             // File randomiser
             filerandomisercommands::get_app_state,
             filerandomisercommands::add_path_via_dialog,
@@ -92,24 +98,34 @@ pub fn run() {
             filerandomisercommands::update_file_bookmark,
             filerandomisercommands::update_file_bookmarks_bulk,
             filerandomisercommands::save_csv,
+            filerandomisercommands::export_bookmarks,
             // File sorter
             filesortercommands::get_sorter_state,
             filesortercommands::select_sort_directory,
             filesortercommands::get_sort_preview,
+            filesortercommands::replan_sort,
             filesortercommands::sort_files,
             filesortercommands::restore_last_sort,
             filesortercommands::set_similarity_threshold,
             filesortercommands::include_path,
             filesortercommands::exclude_path,
             filesortercommands::force_target,
+            filesortercommands::set_forced_target,
+            filesortercommands::rename_target_folder,
             filesortercommands::reveal_in_explorer,
+            filesortercommands::add_manual_group,
+            filesortercommands::add_manual_groups,
+            filesortercommands::remove_manual_group,
             // File auditor
             fileauditorcommands::pick_audit_folder,
             fileauditorcommands::audit_list_files,
             fileauditorcommands::open_audit_file,
             fileauditorcommands::forget_tracked_file,
             fileauditorcommands::close_tracked_file,
-            fileauditorcommands::delete_to_trash
+            fileauditorcommands::rename_tracked_file,
+            fileauditorcommands::delete_to_trash,
+            fileauditorcommands::watch_audit_folder,
+            fileauditorcommands::stop_watching_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

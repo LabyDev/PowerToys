@@ -107,6 +107,28 @@ pub fn save_csv(app: tauri::AppHandle, filename: String, content: String) -> Res
 }
 
 #[tauri::command]
+pub fn export_bookmarks(
+    app: tauri::AppHandle,
+    bookmarks: Vec<Bookmark>,
+    filename: String,
+) -> Result<(), String> {
+    let path = app
+        .dialog()
+        .file()
+        .add_filter("JSON", &["json"])
+        .set_file_name(&filename)
+        .blocking_save_file();
+    match path {
+        Some(FilePath::Path(p)) => {
+            let json = serde_json::to_string_pretty(&bookmarks).map_err(|e| e.to_string())?;
+            std::fs::write(p, json).map_err(|e| e.to_string())
+        }
+        Some(FilePath::Url(_)) => Err("URL paths not supported for JSON export".to_string()),
+        None => Ok(()), // user cancelled
+    }
+}
+
+#[tauri::command]
 pub fn get_app_state(state: State<'_, Mutex<AppStateData>>) -> AppStateData {
     state.lock().unwrap().clone()
 }
