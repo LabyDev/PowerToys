@@ -80,6 +80,7 @@ fn default_streak_factor() -> f64 {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
+#[derive(Default)]
 pub struct AppStateData {
     pub paths: Vec<SavedPath>,
     pub files: Vec<FileEntry>,
@@ -92,23 +93,8 @@ pub struct AppStateData {
     pub recency_list: Vec<u64>,
     #[serde(default)]
     pub preset_path_weights: HashMap<String, f64>,
-}
-
-impl Default for AppStateData {
-    fn default() -> Self {
-        Self {
-            paths: vec![],
-            files: vec![],
-            history: vec![],
-            tracking_enabled: false,
-            filter_rules: vec![],
-            last_picked_id: None,
-            last_picked_index: None,
-            pick_counts: HashMap::new(),
-            recency_list: vec![],
-            preset_path_weights: HashMap::new(),
-        }
-    }
+    #[serde(default)]
+    pub picks_since_decay: u32,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -167,4 +153,6 @@ pub struct PersistedStats {
     pub path_pick_counts: HashMap<String, u32>,
     #[serde(default)]
     pub recency_list_paths: Vec<String>,
+    #[serde(default)]
+    pub picks_since_decay: u32,
 }

@@ -9,7 +9,12 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { ClipboardTextIcon, PlusIcon, UploadIcon, XIcon } from "@phosphor-icons/react";
+import {
+  ClipboardTextIcon,
+  PlusIcon,
+  UploadIcon,
+  XIcon,
+} from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
 import {
   addManualGroup,

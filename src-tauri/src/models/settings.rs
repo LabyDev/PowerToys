@@ -1,16 +1,30 @@
+//! App wide settings stored by `setting_commands.rs`. Every struct uses
+//! `#[serde(default)]` so older settings files keep loading when fields are
+//! added. Mirrors `src/types/settings.ts`.
+
 use crate::models::Bookmark;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct ColorWeightEntry {
     pub local: f64,
     pub global: f64,
 }
 
+impl Default for ColorWeightEntry {
+    fn default() -> Self {
+        Self {
+            local: 1.0,
+            global: 1.0,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[derive(Default)]
 pub struct BookmarkPreference {
     pub enabled: bool,
     /// Keys are lowercase hex strings e.g. "#ff6b6b"
@@ -18,17 +32,8 @@ pub struct BookmarkPreference {
     pub colors: HashMap<String, ColorWeightEntry>,
 }
 
-impl Default for BookmarkPreference {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            colors: HashMap::new(),
-        }
-    }
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct BookmarkColorOption {
     pub hex: String,
     pub label: String,
@@ -69,16 +74,12 @@ impl Default for FileRandomiserSettings {
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
+#[derive(Default)]
 pub enum DarkModeOption {
     Light,
     Dark,
+    #[default]
     System,
-}
-
-impl Default for DarkModeOption {
-    fn default() -> Self {
-        DarkModeOption::System
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -111,7 +112,7 @@ impl Default for LanguageOption {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct FileAuditorKeybinds {
     pub prev: String,
     pub next: String,
@@ -169,18 +170,61 @@ impl Default for FileSorterSettings {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[derive(Default)]
 pub struct FileAuditorSettings {
     pub allow_process_tracking: bool,
     pub global_close_viewer_shortcut: bool,
     pub keybinds: FileAuditorKeybinds,
 }
 
-impl Default for FileAuditorSettings {
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct QuickLaunchEntry {
+    pub id: String,
+    pub label: String,
+    pub action: String,
+    pub preset: Option<String>,
+    /// "folder" | "folderBackground" | "desktop"
+    pub show_in: Vec<String>,
+    pub hotkey: Option<String>,
+    /// Only show in these folders (and below). Empty means everywhere.
+    pub folders: Vec<String>,
+}
+
+/// What Apply tells the frontend. `explorer_restart_needed` is true on Windows when a running
+/// Explorer still has an older copy of the shell extension DLL loaded.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickLaunchApplyResult {
+    pub explorer_restart_needed: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct QuickLaunchSettings {
+    pub entries: Vec<QuickLaunchEntry>,
+}
+
+impl Default for QuickLaunchSettings {
     fn default() -> Self {
+        let show_in = || vec!["folder".to_string(), "folderBackground".to_string()];
         Self {
-            allow_process_tracking: false,
-            global_close_viewer_shortcut: false,
-            keybinds: Default::default(),
+            entries: vec![
+                QuickLaunchEntry {
+                    id: "default-randomise".into(),
+                    label: "Randomise here".into(),
+                    action: "randomise-folder".into(),
+                    show_in: show_in(),
+                    ..Default::default()
+                },
+                QuickLaunchEntry {
+                    id: "default-pick".into(),
+                    label: "Pick a random file here".into(),
+                    action: "pick-folder".into(),
+                    show_in: show_in(),
+                    ..Default::default()
+                },
+            ],
         }
     }
 }
@@ -195,6 +239,7 @@ pub struct AppSettings {
     pub file_auditor: FileAuditorSettings,
     pub file_sorter: FileSorterSettings,
     pub bookmark_colors: Vec<BookmarkColorOption>,
+    pub quick_launch: QuickLaunchSettings,
 }
 
 impl Default for AppSettings {
@@ -206,6 +251,7 @@ impl Default for AppSettings {
             file_randomiser: Default::default(),
             file_auditor: Default::default(),
             file_sorter: Default::default(),
+            quick_launch: Default::default(),
             bookmark_colors: vec![
                 BookmarkColorOption {
                     hex: "#FF6B6B".to_string(),
@@ -235,3 +281,7 @@ impl Default for AppSettings {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "settings_tests.rs"]
+mod tests;

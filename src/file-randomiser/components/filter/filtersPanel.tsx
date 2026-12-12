@@ -150,7 +150,7 @@ const FiltersPanel = ({
         </Text>
       </Group>
 
-      <Collapse in={filtersOpen}>
+      <Collapse expanded={filtersOpen}>
         <Stack gap="md" mt="sm">
           {/* Add new rule */}
           <Stack gap={6}>

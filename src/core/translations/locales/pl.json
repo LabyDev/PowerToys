@@ -6,6 +6,19 @@
     "fileAuditorButton": "Audyt Plików",
     "settingsButton": "Ustawienia"
   },
+  "confirmOpen": {
+    "title": "Otworzyć ten plik?",
+    "message": "{{name}} może uruchamiać kod na Twoim komputerze. Otwórz go tylko, jeśli mu ufasz.",
+    "confirm": "Otwórz",
+    "cancel": "Anuluj"
+  },
+  "launch": {
+    "title": "Uruchamianie",
+    "missingPreset": "Nie podano nazwy presetu.",
+    "missingPath": "Nie podano folderu.",
+    "presetNotFound": "Nie znaleziono presetu \"{{name}}\".",
+    "pathNotFound": "Nie znaleziono folderu: {{path}}"
+  },
   "fileAuditor": {
     "title": "Audyt Plików",
     "description": "Przeglądaj folder plik po pliku. Używaj konfigurowalnych skrótów klawiszowych do nawigacji, zakładek lub usuwania.",
@@ -77,7 +90,10 @@
       "savePreset": "Zapisz preset",
       "presetsButton": "Presety",
       "noPresetsFound": "Nie znaleziono presetów",
-      "openPresetsFolder": "Otwórz folder presetów"
+      "openPresetsFolder": "Otwórz folder presetów",
+      "clearPreset": "Wyczyść preset",
+      "nameConflictTitle": "Nazwa presetu jest już zajęta",
+      "nameConflict": "Nazwa presetu daje taką samą nazwę pliku jak istniejący preset \"{{name}}\". Wybierz inną nazwę."
     },
     "toolbar": {
       "addPath": "Dodaj ścieżkę",
@@ -232,7 +248,8 @@
         "files": "Pliki",
         "picks": "Wybory"
       }
-    }
+    },
+    "clearHistory": "Wyczyść historię"
   },
   "fileSorter": {
     "title": "Sortuj Pliki",
@@ -279,6 +296,34 @@
     "consolePanel": {
       "awaitingFolder": "Oczekiwanie na folder…",
       "directorySet": "Katalog ustawiony: {{path}}"
+    },
+    "manualGroups": {
+      "title": "Grupy ręczne",
+      "description": "Podaj nazwę folderu docelowego, aby pasujące pliki były w nim grupowane, nawet jeśli folder jeszcze nie istnieje.",
+      "inputPlaceholder": "np. Oshi No Ko",
+      "removeTooltip": "Usuń grupę",
+      "emptyState": "Brak zadeklarowanych grup ręcznych.",
+      "manualGroupBadge": "Grupa ręczna",
+      "manualGroupBadgeTooltip": "Ten folder został zadeklarowany jako grupa ręczna",
+      "copyAllTooltip": "Skopiuj wszystkie nazwy grup do schowka",
+      "bulkImportTooltip": "Importuj nazwy grup zbiorczo",
+      "bulkImportPlaceholder": "Wklej jedną nazwę grupy w wierszu"
+    },
+    "noisePatterns": {
+      "title": "Wzorce szumu",
+      "description": "Wyrażenia regularne usuwane z nazw plików przed porównaniem podobieństwa (np. numery rozdziałów lub tomów, nawiasy).",
+      "inputPlaceholder": "Dodaj wzorzec regex…",
+      "removeTooltip": "Usuń wzorzec",
+      "invalidPattern": "Nieprawidłowy wzorzec regex"
+    },
+    "matchingOptions": {
+      "title": "Opcje dopasowania",
+      "description": "Ogólne opcje wpływające na sposób porównywania nazw plików przy grupowaniu.",
+      "caseSensitiveLabel": "Uwzględniaj wielkość liter",
+      "autoGroupSimilarLabel": "Automatycznie grupuj podobne pliki",
+      "autoGroupSimilarDescription": "Gdy wymusisz lub przeciągniesz plik do folderu, inne podobnie nazwane pliki podążą za nim, chyba że zostały już wymuszone gdzie indziej.",
+      "substringMatchLabel": "Dopasowanie podciągu",
+      "substringMatchDescription": "Nazwa folderu występująca dosłownie w nazwie pliku (min. 3 znaki) wymusza dopasowanie, niezależnie od progu podobieństwa."
     }
   },
   "settings": {
@@ -331,6 +376,60 @@
       "title": "Folder danych",
       "description": "Zawiera store.json (zakładki, ustawienia) i presety. Otwórz go, aby wykonać kopię zapasową lub przenieść dane.",
       "openButton": "Otwórz folder AppData"
+    },
+    "globalBookmarks": {
+      "title": "Zakładki globalne",
+      "description": "Wyeksportuj zakładki globalne (używane przez Losowanie plików i Audyt plików) do pliku JSON.",
+      "exportButton": "Eksportuj zakładki globalne",
+      "noBookmarks": "Brak zakładek globalnych do wyeksportowania."
+    },
+    "quickLaunch": {
+      "title": "Szybkie uruchamianie",
+      "description": "Wpisy menu prawego przycisku i skróty klawiszowe. Kliknij Zastosuj, aby zapisać je w systemie.",
+      "windowsHint": "W systemie Windows menu Eksploratora wymaga jednokrotnego Zastosuj. Potem zmiany folderów i etykiet działają natychmiast.",
+      "drag": "Przeciągnij, aby zmienić kolejność",
+      "label": "Etykieta",
+      "action": "Akcja",
+      "preset": "Preset",
+      "hotkey": "Skrót",
+      "hotkeyPlaceholder": "Ctrl+Alt+klawisz",
+      "folders": "Tylko w tych folderach",
+      "foldersEverywhere": "Wszędzie",
+      "foldersAdd": "Dodaj folder",
+      "foldersPick": "Wybierz folder",
+      "showIn": "Pokaż w",
+      "showInOptions": {
+        "folder": "Folder",
+        "folderBackground": "Tło folderu",
+        "desktop": "Pulpit"
+      },
+      "actions": {
+        "randomise-folder": "Losuj z folderu",
+        "pick-folder": "Wybierz losowy plik z folderu",
+        "open-preset": "Otwórz preset",
+        "pick-preset": "Wybierz losowy plik z presetu",
+        "sort-folder": "Posortuj folder",
+        "audit-folder": "Przejrzyj folder"
+      },
+      "presetMissing": "Preset \"{{name}}\" już nie istnieje. Wybierz inny lub usuń ten wpis.",
+      "hotkeyClash": "Inny wpis używa tego samego skrótu. System Windows uruchomi tylko jeden z nich.",
+      "linuxBind": "Przypisz to polecenie do skrótu w ustawieniach klawiatury swojego środowiska:",
+      "linuxFolderHotkey": "Skróty dla akcji na folderach nie są obsługiwane w systemie Linux, tylko wpisy presetów. Ten skrót jest ignorowany.",
+      "copy": "Kopiuj",
+      "copied": "Skopiowano",
+      "delete": "Usuń wpis",
+      "add": "Dodaj wpis",
+      "apply": "Zastosuj",
+      "removeAll": "Usuń wszystko",
+      "empty": "Brak wpisów.",
+      "applied": "Zastosowano.",
+      "removed": "Usunięto.",
+      "error": "Błąd: {{error}}",
+      "restartExplorerTitle": "Uruchomić ponownie Eksploratora?",
+      "restartExplorerMessage": "Eksplorator musi zostać uruchomiony ponownie, aby wczytać zaktualizowane menu. Otwarte okna folderów zostaną otwarte ponownie.",
+      "restartExplorerConfirm": "Uruchom ponownie Eksploratora",
+      "restartExplorerLater": "Później",
+      "explorerRestarted": "Eksplorator został uruchomiony ponownie."
     }
   },
   "fileAuditorSettings": {
@@ -374,7 +473,7 @@
     },
     "randomness": {
       "title": "Losowość",
-      "description": "Kontroluj, jak losowy jest wybór plików. Niższe wartości faworyzują kolejne pliki w kolejności.",
+      "description": "Kontroluj, jak losowy jest wybór plików. Niska: przesuwa się do przodu od ostatniego wyboru. Wysoka: w pełni wymieszane.",
       "sliderMarks": {
         "0": "0",
         "25": "25",
@@ -418,6 +517,20 @@
       "title": "Wyniki diagnostyki",
       "description": "Pokaż wyniki prawdopodobieństwa wyboru w drzewie plików. Przydatne do weryfikacji wag zakładek i losowości.",
       "checkboxLabel": "Pokaż wyniki w drzewie plików"
+    },
+    "presetBookmarkExport": {
+      "title": "Zakładki presetu",
+      "description": "Wyeksportuj zakładki presetu do pliku JSON.",
+      "presetSelectLabel": "Preset",
+      "presetSelectPlaceholder": "Wybierz preset",
+      "exportButton": "Eksportuj zakładki presetu",
+      "noBookmarks": "Ten preset nie ma zakładek do wyeksportowania."
+    },
+    "bookmarkVisibility": {
+      "title": "Widoczność zakładek",
+      "description": "Określa, kiedy plakietki zakładek są pokazywane w drzewie plików.",
+      "hideUntilHoverLabel": "Ukryj plakietki zakładek do czasu najechania kursorem",
+      "showWhenSelectedLabel": "Pokaż plakietkę zakładki dla aktualnie wybranego pliku"
     }
   }
 }

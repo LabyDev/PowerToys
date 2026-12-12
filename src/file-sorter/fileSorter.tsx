@@ -1,4 +1,6 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useEffectEvent, useMemo, useRef } from "react";
+import { useLocation } from "react-router";
+import { modals } from "@mantine/modals";
 import {
   Box,
   Group,
@@ -11,7 +13,7 @@ import {
   Text,
   Divider,
 } from "@mantine/core";
-import { useDebouncedValue } from "@mantine/hooks";
+import { useDebouncedCallback } from "@mantine/hooks";
 import { useTranslation } from "react-i18next";
 import Section from "../common/section";
 import FileSorterToolbar from "./components/toolbar";
@@ -29,11 +31,13 @@ import {
   logFrontend,
   setSimilarityThreshold,
   selectSortDirectory,
+  setSortDirectory,
   sortFiles,
   restoreLastSort,
 } from "../core/api/fileSorterApi";
 
 const FileSorter = () => {
+  const location = useLocation();
   const { t } = useTranslation();
 
   const [showLoading, setShowLoading] = useState(false);
@@ -55,7 +59,6 @@ const FileSorter = () => {
   });
 
   const [similarity, setSimilarity] = useState(state.similarityThreshold);
-  const [debouncedSimilarity] = useDebouncedValue(similarity, 300);
   const [query, setQuery] = useState("");
 
   // Applies a FileSorterState payload from the backend to component state
@@ -76,11 +79,7 @@ const FileSorter = () => {
   // Fetch full state from backend (re-crawls the filesystem)
   const fetchFullState = async () => {
     if (!state.currentPath) return;
-    const backendState = await getSortPreview(
-      state.currentPath,
-      state.similarityThreshold,
-      state,
-    );
+    const backendState = await getSortPreview();
     applyBackendState(backendState);
   };
 
@@ -91,32 +90,44 @@ const FileSorter = () => {
     applyBackendState(backendState);
   };
 
+  // Effect Event: applies the backend response from inside the mount effect
+  // using the latest applyBackendState, without making it a dependency.
+  const applyPreview = useEffectEvent(
+    (backendState: Parameters<typeof applyBackendState>[0]) =>
+      applyBackendState(backendState),
+  );
+  const hasFolder = useEffectEvent(() => !!state.currentPath);
+
+  // Initial fetch on mount. setState happens inside .then, not synchronously.
   useEffect(() => {
-    fetchFullState();
+    if (!hasFolder()) return;
+    getSortPreview().then(applyPreview);
   }, []);
 
-  // Apply similarity threshold
-  useEffect(() => {
-    const applyThreshold = async () => {
-      if (!state.currentPath) return;
-      if (debouncedSimilarity === state.similarityThreshold) return;
+  // Apply similarity threshold. Done from the slider's change handler (debounced)
+  // rather than an effect that watches state: it is a reaction to a user action.
+  const applyThreshold = useDebouncedCallback(async (threshold: number) => {
+    if (!state.currentPath) return;
+    if (threshold === state.similarityThreshold) return;
 
-      logFrontend(
-        t("fileSorter.toolbar.applyingSimilarity", {
-          threshold: debouncedSimilarity,
-        }),
-      );
-      setShowLoading(true);
-      try {
-        await setSimilarityThreshold(debouncedSimilarity);
-        await fetchReplan();
-      } finally {
-        setShowLoading(false);
-      }
-    };
+    logFrontend(
+      t("fileSorter.toolbar.applyingSimilarity", {
+        threshold,
+      }),
+    );
+    setShowLoading(true);
+    try {
+      await setSimilarityThreshold(threshold);
+      await fetchReplan();
+    } finally {
+      setShowLoading(false);
+    }
+  }, 300);
 
-    applyThreshold();
-  }, [debouncedSimilarity, state.currentPath]);
+  const handleSimilarityChange = (value: number) => {
+    setSimilarity(value);
+    applyThreshold(value);
+  };
 
   // Refresh preview (full re-crawl)
   const refreshPreview = async () => {
@@ -139,10 +150,7 @@ const FileSorter = () => {
   };
 
   // Folder selection
-  const handleSelectFolder = async () => {
-    const path = await selectSortDirectory();
-    if (!path) return;
-
+  const loadFolder = async (path: string) => {
     logFrontend(t("fileSorter.toolbar.directorySet", { path }));
     setQuery("");
 
@@ -155,7 +163,7 @@ const FileSorter = () => {
       const backendState: FileSorterState & {
         excludedPaths?: string[];
         forcedTargets?: Record<string, string>;
-      } = await getSortPreview(path, state.similarityThreshold, state);
+      } = await getSortPreview();
 
       setState({
         ...backendState,
@@ -171,6 +179,35 @@ const FileSorter = () => {
     }
   };
 
+  const handleSelectFolder = async () => {
+    const path = await selectSortDirectory();
+    if (path) await loadFolder(path);
+  };
+
+  // Folder handed over by a launch request (handled once per navigation)
+  const handledLaunchKey = useRef<string | null>(null);
+  // Effect Event: reads the latest location.state, loadFolder and t, while the
+  // effect still runs only when the navigation key changes.
+  const handleLaunch = useEffectEvent(() => {
+    if (handledLaunchKey.current === location.key) return;
+    handledLaunchKey.current = location.key;
+    const launchPath = (location.state as { launchPath?: string } | null)
+      ?.launchPath;
+    if (!launchPath) return;
+    setSortDirectory(launchPath)
+      .then(() => loadFolder(launchPath))
+      .catch(() =>
+        modals.open({
+          title: t("launch.title"),
+          children: t("launch.pathNotFound", { path: launchPath }),
+        }),
+      );
+  });
+
+  useEffect(() => {
+    handleLaunch();
+  }, [location.key]);
+
   // Refresh preview manually
   const handleRefresh = async () => {
     if (!state.currentPath) return;
@@ -185,7 +222,7 @@ const FileSorter = () => {
     logFrontend(t("fileSorter.toolbar.sortingFiles"));
     setShowLoading(true);
     try {
-      await sortFiles(state.currentPath, similarity, state);
+      await sortFiles();
     } catch (e) {
       logFrontend(`Sort failed: ${e}`);
     } finally {
@@ -362,7 +399,7 @@ const FileSorter = () => {
                   </Text>
                   <Slider
                     value={similarity}
-                    onChange={setSimilarity}
+                    onChange={handleSimilarityChange}
                     min={10}
                     max={100}
                     step={5}

@@ -4,6 +4,8 @@ import {
   DarkModeOption,
   FileAuditorKeybinds,
   LanguageOption,
+  QuickLaunchApplyResult,
+  QuickLaunchEntry,
 } from "../../types/settings";
 import { Bookmark } from "../../types/common";
 
@@ -45,3 +47,13 @@ export const toggleAuditorProcessTracking = (enable: boolean) =>
 export const openSettingsFolder = () => invoke<void>("open_settings_folder");
 
 export const restartApp = () => invoke<void>("restart_app");
+
+export const quickLaunchApply = (entries: QuickLaunchEntry[]) =>
+  invoke<QuickLaunchApplyResult>("quick_launch_apply", { entries });
+
+export const restartExplorer = () => invoke<void>("restart_explorer");
+
+export const quickLaunchRemove = () => invoke<void>("quick_launch_remove");
+
+export const quickLaunchHotkeyCommand = (entry: QuickLaunchEntry) =>
+  invoke<string>("quick_launch_hotkey_command", { entry });

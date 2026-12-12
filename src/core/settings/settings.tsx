@@ -12,6 +12,7 @@ import {
 } from "@mantine/core";
 import { FolderOpenIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
 import { useState } from "react";
+import QuickLaunchSection from "./quickLaunch/QuickLaunchSettings";
 import { useAppSettings } from "../hooks/useAppSettings";
 import {
   setDarkMode,
@@ -168,8 +169,12 @@ const AppSettingsPage = () => {
 
             <Divider mt="sm" />
 
-            <Title order={5} mt="sm">{t("settingsPage.dataFolder.title")}</Title>
-            <Text size="sm" c="dimmed">{t("settingsPage.dataFolder.description")}</Text>
+            <Title order={5} mt="sm">
+              {t("settingsPage.dataFolder.title")}
+            </Title>
+            <Text size="sm" c="dimmed">
+              {t("settingsPage.dataFolder.description")}
+            </Text>
             <Group gap="sm">
               <Button
                 variant="light"
@@ -182,8 +187,12 @@ const AppSettingsPage = () => {
 
             <Divider mt="sm" />
 
-            <Title order={5} mt="sm">{t("settingsPage.globalBookmarks.title")}</Title>
-            <Text size="sm" c="dimmed">{t("settingsPage.globalBookmarks.description")}</Text>
+            <Title order={5} mt="sm">
+              {t("settingsPage.globalBookmarks.title")}
+            </Title>
+            <Text size="sm" c="dimmed">
+              {t("settingsPage.globalBookmarks.description")}
+            </Text>
             <Group gap="sm">
               <Button
                 variant="light"
@@ -199,6 +208,10 @@ const AppSettingsPage = () => {
                 {t("settingsPage.globalBookmarks.noBookmarks")}
               </Text>
             )}
+
+            <Divider mt="sm" />
+
+            <QuickLaunchSection settings={settings} setSettings={setSettings} />
 
             {pendingChange && (
               <Alert

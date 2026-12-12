@@ -11,7 +11,33 @@ use tauri::Emitter;
 use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
 
-pub struct TrackedProcessMap(pub Mutex<HashMap<String, usize>>);
+/// Owns a process handle (raw value). Closed exactly once, when the last Arc is dropped,
+/// so a handle held by an Arc can never be closed or reused underneath its holder.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub struct ProcHandle(usize);
+
+#[cfg(target_os = "windows")]
+impl ProcHandle {
+    fn terminate(&self) {
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::System::Threading::TerminateProcess;
+        unsafe {
+            let _ = TerminateProcess(HANDLE(self.0 as *mut std::ffi::c_void), 1);
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl Drop for ProcHandle {
+    fn drop(&mut self) {
+        use windows::Win32::Foundation::{CloseHandle, HANDLE};
+        unsafe {
+            let _ = CloseHandle(HANDLE(self.0 as *mut std::ffi::c_void));
+        }
+    }
+}
+
+pub struct TrackedProcessMap(pub Mutex<HashMap<String, Arc<ProcHandle>>>);
 pub struct WatcherState(pub Mutex<Option<RecommendedWatcher>>);
 
 #[derive(Clone, Serialize)]
@@ -41,13 +67,23 @@ pub struct AuditFileEntry {
 #[tauri::command]
 pub async fn pick_audit_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let folder = tauri::async_runtime::spawn_blocking(move || {
-        app.dialog().file().blocking_pick_folder()
-    })
-    .await
-    .map_err(|e| e.to_string())?;
+    let folder =
+        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
+            .await
+            .map_err(|e| e.to_string())?;
 
-    Ok(folder.and_then(|f| f.as_path().map(|p| p.to_string_lossy().to_string())))
+    match folder.and_then(|f| f.as_path().map(|p| p.to_string_lossy().to_string())) {
+        Some(path) => open_audit_folder(path).map(Some),
+        None => Ok(None),
+    }
+}
+
+#[tauri::command]
+pub fn open_audit_folder(path: String) -> Result<String, String> {
+    if !std::path::Path::new(&path).is_dir() {
+        return Err("path_not_found".to_string());
+    }
+    Ok(path)
 }
 
 fn is_system_file(path: &std::path::Path) -> bool {
@@ -110,7 +146,7 @@ pub async fn audit_list_files(path: String) -> Result<Vec<AuditFileEntry>, Strin
             });
         }
 
-        results.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        results.sort_by_key(|a| a.name.to_lowercase());
         results
     })
     .await
@@ -134,15 +170,11 @@ pub fn watch_audit_folder(app: tauri::AppHandle, path: String) -> Result<(), Str
             Err(_) => return,
         };
         match event.kind {
-            EventKind::Modify(ModifyKind::Name(RenameMode::Both)) => {
-                if event.paths.len() == 2 {
-                    let from_path = event.paths[0].to_string_lossy().to_string();
-                    let to_path = event.paths[1].to_string_lossy().to_string();
-                    let _ = app_handle.emit(
-                        "audit-file-renamed",
-                        RenamedPayload { from_path, to_path },
-                    );
-                }
+            EventKind::Modify(ModifyKind::Name(RenameMode::Both)) if event.paths.len() == 2 => {
+                let from_path = event.paths[0].to_string_lossy().to_string();
+                let to_path = event.paths[1].to_string_lossy().to_string();
+                let _ =
+                    app_handle.emit("audit-file-renamed", RenamedPayload { from_path, to_path });
             }
             EventKind::Modify(ModifyKind::Name(RenameMode::From)) => {
                 if let Some(p) = event.paths.first() {
@@ -156,10 +188,8 @@ pub fn watch_audit_folder(app: tauri::AppHandle, path: String) -> Result<(), Str
                     let mut pending = pending_rename.lock().unwrap();
                     if let Some((from_path, at)) = pending.take() {
                         if at.elapsed() < Duration::from_secs(2) {
-                            let _ = app_handle.emit(
-                                "audit-file-renamed",
-                                RenamedPayload { from_path, to_path },
-                            );
+                            let _ = app_handle
+                                .emit("audit-file-renamed", RenamedPayload { from_path, to_path });
                         }
                     }
                 }
@@ -195,6 +225,7 @@ pub fn stop_watching_folder(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+#[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
 pub fn open_audit_file(app: tauri::AppHandle, path: String, track: bool) -> Result<(), String> {
     if !std::path::Path::new(&path).exists() {
         return Err("file_not_found".to_string());
@@ -203,10 +234,10 @@ pub fn open_audit_file(app: tauri::AppHandle, path: String, track: bool) -> Resu
     #[cfg(target_os = "windows")]
     if track {
         use windows::core::PCWSTR;
-        use windows::Win32::Foundation::{CloseHandle, HANDLE};
+        use windows::Win32::Foundation::HANDLE;
         use windows::Win32::System::Threading::{WaitForSingleObject, INFINITE};
         use windows::Win32::UI::Shell::{
-            SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
+            ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
         };
 
         let file_wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
@@ -216,26 +247,28 @@ pub fn open_audit_file(app: tauri::AppHandle, path: String, track: bool) -> Resu
         sei.lpFile = PCWSTR(file_wide.as_ptr());
         sei.nShow = 1; // SW_SHOWNORMAL
 
-        let launched = unsafe {
-            ShellExecuteExW(&mut sei).is_ok() && !sei.hProcess.0.is_null()
-        };
+        let launched = unsafe { ShellExecuteExW(&mut sei).is_ok() && !sei.hProcess.0.is_null() };
 
         if launched {
-            let handle_raw = sei.hProcess.0 as usize;
+            let handle = Arc::new(ProcHandle(sei.hProcess.0 as usize));
             let map = app.state::<TrackedProcessMap>();
-            map.0.lock().unwrap().insert(path.clone(), handle_raw);
+            map.0
+                .lock()
+                .unwrap()
+                .insert(path.clone(), Arc::clone(&handle));
 
             let app_clone = app.clone();
-            let path_clone = path.clone();
             std::thread::spawn(move || {
-                let raw_ptr = handle_raw as *mut std::ffi::c_void;
                 unsafe {
-                    WaitForSingleObject(HANDLE(raw_ptr), INFINITE);
-                    let _ = CloseHandle(HANDLE(raw_ptr));
+                    WaitForSingleObject(HANDLE(handle.0 as *mut std::ffi::c_void), INFINITE);
                 }
-                // Clean up map entry if the viewer was closed naturally by the user
+                // Clean up the map entry (under whatever path it was renamed to) if the
+                // viewer was closed naturally. The handle closes when the last Arc drops.
                 let map = app_clone.state::<TrackedProcessMap>();
-                map.0.lock().unwrap().remove(&path_clone);
+                map.0
+                    .lock()
+                    .unwrap()
+                    .retain(|_, h| !Arc::ptr_eq(h, &handle));
             });
             return Ok(());
         }
@@ -278,39 +311,42 @@ pub fn rename_tracked_file(
 #[tauri::command]
 pub fn close_tracked_file(app: tauri::AppHandle, path: String) -> Result<(), String> {
     let map = app.state::<TrackedProcessMap>();
-    let handle_raw = map.0.lock().unwrap().remove(&path);
+    // Removed from the map first; the Arc keeps the handle open until we are done with it.
+    let handle = map.0.lock().unwrap().remove(&path);
     #[cfg(target_os = "windows")]
-    if let Some(raw) = handle_raw {
-        use windows::Win32::Foundation::HANDLE;
-        use windows::Win32::System::Threading::TerminateProcess;
-        let raw_ptr = raw as *mut std::ffi::c_void;
-        unsafe {
-            let _ = TerminateProcess(HANDLE(raw_ptr), 1);
-        }
+    if let Some(handle) = handle {
+        handle.terminate();
     }
+    #[cfg(not(target_os = "windows"))]
+    let _ = handle;
     Ok(())
 }
 
 #[tauri::command]
-pub fn delete_to_trash(app: tauri::AppHandle, path: String) -> Result<(), String> {
-    if !std::path::Path::new(&path).exists() {
-        return Err("file_not_found".to_string());
-    }
-
-    #[cfg(target_os = "windows")]
-    {
-        let map = app.state::<TrackedProcessMap>();
-        let handle_raw = map.0.lock().unwrap().remove(&path);
-        if let Some(raw) = handle_raw {
-            use windows::Win32::Foundation::HANDLE;
-            use windows::Win32::System::Threading::TerminateProcess;
-            let raw_ptr = raw as *mut std::ffi::c_void;
-            unsafe {
-                let _ = TerminateProcess(HANDLE(raw_ptr), 1);
-            }
-            // Wait for file locks to be released after process termination
-            std::thread::sleep(std::time::Duration::from_millis(300));
+pub async fn delete_to_trash(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !std::path::Path::new(&path).exists() {
+            return Err("file_not_found".to_string());
         }
-    }
-    trash::delete(&path).map_err(|e| e.to_string())
+
+        #[cfg(target_os = "windows")]
+        {
+            let map = app.state::<TrackedProcessMap>();
+            let handle = map.0.lock().unwrap().remove(&path);
+            if let Some(handle) = handle {
+                handle.terminate();
+                // Wait for file locks to be released after process termination
+                std::thread::sleep(std::time::Duration::from_millis(300));
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        let _ = &app;
+        trash::delete(&path).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
+
+#[cfg(all(test, windows))]
+#[path = "fileauditorcommands_tests.rs"]
+mod watcher_tests;

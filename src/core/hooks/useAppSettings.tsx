@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import {
   getAppSettings,
   getGlobalBookmarks,
@@ -13,8 +19,15 @@ export function useAppSettings() {
   const [settings, setSettingsState] = useState<AppSettings>({
     language: navigator.language.split("-")[0] as LanguageOption,
     darkMode: "system",
+    quickLaunch: { entries: [] },
     customBackground: undefined,
     bookmarkColors: [],
+    fileSorter: {
+      noisePatterns: [],
+      caseSensitive: false,
+      autoGroupSimilar: false,
+      substringMatch: false,
+    },
     fileRandomiser: {
       allowProcessTracking: false,
       randomnessLevel: 50,
@@ -28,6 +41,10 @@ export function useAppSettings() {
   });
 
   const [globalBookmarks, setGlobalBookmarksState] = useState<Bookmark[]>([]);
+  // Latest bookmarks, so rapid updates build on each other instead of on a stale render.
+  const globalBookmarksRef = useRef<Bookmark[]>([]);
+  const bookmarkSaveChain = useRef<Promise<unknown>>(Promise.resolve());
+  const bookmarkSaveSeq = useRef(0);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -38,12 +55,23 @@ export function useAppSettings() {
         setLoaded(true);
       })
       .catch(console.error);
-    getGlobalBookmarks().then(setGlobalBookmarksState).catch(console.error);
+    getGlobalBookmarks()
+      .then((b) => {
+        globalBookmarksRef.current = b;
+        setGlobalBookmarksState(b);
+      })
+      .catch(console.error);
   }, []);
 
-  useEffect(() => {
+  // Effect Event: reads the latest `loaded` without re-running the language
+  // sync when it flips (the initial fetch above already applied the language).
+  const syncLanguage = useEffectEvent(() => {
     if (!loaded) return;
     i18n.changeLanguage(settings.language);
+  });
+
+  useEffect(() => {
+    syncLanguage();
   }, [settings.language]);
 
   const setSettings = useCallback(async (partial: Partial<AppSettings>) => {
@@ -65,6 +93,7 @@ export function useAppSettings() {
   const fetchGlobalBookmarks = useCallback(async () => {
     try {
       const latest = await getGlobalBookmarks();
+      globalBookmarksRef.current = latest;
       setGlobalBookmarksState(latest);
       return latest;
     } catch (err) {
@@ -74,14 +103,26 @@ export function useAppSettings() {
   }, []);
 
   const setGlobalBookmarksSettings = useCallback(
-    async (bookmarks: Bookmark[]) => {
-      try {
-        await setGlobalBookmarks(bookmarks);
-        return fetchGlobalBookmarks();
-      } catch (err) {
-        console.error("Failed to set global bookmarks:", err);
-        return [];
-      }
+    async (next: Bookmark[] | ((prev: Bookmark[]) => Bookmark[])) => {
+      const resolved =
+        typeof next === "function" ? next(globalBookmarksRef.current) : next;
+      globalBookmarksRef.current = resolved;
+      setGlobalBookmarksState(resolved);
+      const seq = ++bookmarkSaveSeq.current;
+      const run = bookmarkSaveChain.current.then(async () => {
+        try {
+          await setGlobalBookmarks(resolved);
+          // Only the newest save re-reads, so an older save can't overwrite newer edits.
+          return seq === bookmarkSaveSeq.current
+            ? await fetchGlobalBookmarks()
+            : resolved;
+        } catch (err) {
+          console.error("Failed to set global bookmarks:", err);
+          return [];
+        }
+      });
+      bookmarkSaveChain.current = run;
+      return run;
     },
     [fetchGlobalBookmarks],
   );

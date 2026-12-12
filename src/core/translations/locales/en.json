@@ -6,6 +6,19 @@
     "fileAuditorButton": "File Auditor",
     "settingsButton": "Settings"
   },
+  "confirmOpen": {
+    "title": "Open this file?",
+    "message": "{{name}} can run code on your computer. Only open it if you trust it.",
+    "confirm": "Open",
+    "cancel": "Cancel"
+  },
+  "launch": {
+    "title": "Launch",
+    "missingPreset": "No preset name was given.",
+    "missingPath": "No folder was given.",
+    "presetNotFound": "Preset \"{{name}}\" was not found.",
+    "pathNotFound": "Folder not found: {{path}}"
+  },
   "fileAuditor": {
     "title": "File Auditor",
     "description": "Traverse a folder file-by-file. Use configurable keyboard shortcuts to navigate, bookmark, or delete.",
@@ -78,7 +91,10 @@
       "savePreset": "Save preset",
       "presetsButton": "Presets",
       "noPresetsFound": "No presets found",
-      "openPresetsFolder": "Open presets folder"
+      "openPresetsFolder": "Open presets folder",
+      "clearPreset": "Clear preset",
+      "nameConflictTitle": "Preset name already in use",
+      "nameConflict": "This preset name maps to the same file name as the existing preset \"{{name}}\". Choose a different name."
     },
     "toolbar": {
       "addPath": "Add path",
@@ -208,6 +224,30 @@
         "sub": "Files and cumulative picks attributed to each root folder",
         "files": "Files",
         "picks": "Picks"
+      },
+      "weightDist": {
+        "title": "Weight distribution",
+        "sub": "Spread of total weights. A tight cluster means little variation in pick frequency",
+        "avg": "avg.",
+        "files": "{{count}} files"
+      },
+      "memoryDist": {
+        "title": "Memory factor distribution",
+        "sub": "Near 0 = recently picked and penalised · Near 1 = not picked for a while",
+        "files": "{{count}} files"
+      },
+      "scatter": {
+        "title": "Memory penalty vs. pick weight",
+        "sub": "Each dot is a file. Dots above the cluster have a bookmark or sequence boost",
+        "xLabel": "memory factor",
+        "yLabel": "total weight",
+        "memoryLabel": "memory",
+        "weightLabel": "weight"
+      },
+      "heatmap": {
+        "title": "Activity, last 52 weeks",
+        "sub": "Each cell is one day; colour intensity = number of picks",
+        "pickTooltip": "{{date}}: {{count}} picks"
       }
     }
   },
@@ -342,6 +382,54 @@
       "description": "Export your global bookmarks (used by File Randomiser and File Auditor) to a JSON file.",
       "exportButton": "Export global bookmarks",
       "noBookmarks": "No global bookmarks to export."
+    },
+    "quickLaunch": {
+      "title": "Quick launch",
+      "description": "Entries for the right-click menu and hotkeys. Press Apply to write them to the system.",
+      "windowsHint": "On Windows the Explorer menu needs one Apply. After that, folder and label changes take effect instantly.",
+      "drag": "Drag to reorder",
+      "label": "Label",
+      "action": "Action",
+      "preset": "Preset",
+      "hotkey": "Hotkey",
+      "hotkeyPlaceholder": "Ctrl+Alt+key",
+      "folders": "Only in these folders",
+      "foldersEverywhere": "Everywhere",
+      "foldersAdd": "Add folder",
+      "foldersPick": "Choose a folder",
+      "showIn": "Show in",
+      "showInOptions": {
+        "folder": "Folder",
+        "folderBackground": "Folder background",
+        "desktop": "Desktop"
+      },
+      "actions": {
+        "randomise-folder": "Randomise a folder",
+        "pick-folder": "Pick a random file from a folder",
+        "open-preset": "Open a preset",
+        "pick-preset": "Pick a random file from a preset",
+        "sort-folder": "Sort a folder",
+        "audit-folder": "Audit a folder"
+      },
+      "presetMissing": "Preset \"{{name}}\" no longer exists. Pick another or delete this entry.",
+      "hotkeyClash": "Another entry uses the same hotkey. Windows will only run one of them.",
+      "linuxBind": "Bind this command to the key in your desktop's keyboard settings:",
+      "linuxFolderHotkey": "Hotkeys for folder actions are not supported on Linux, only preset entries. This hotkey is ignored.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "delete": "Delete entry",
+      "add": "Add entry",
+      "apply": "Apply",
+      "removeAll": "Remove all",
+      "empty": "No entries.",
+      "applied": "Applied.",
+      "removed": "Removed.",
+      "error": "Failed: {{error}}",
+      "restartExplorerTitle": "Restart Explorer?",
+      "restartExplorerMessage": "Explorer must restart to load the updated menu. Open folder windows will reopen.",
+      "restartExplorerConfirm": "Restart Explorer",
+      "restartExplorerLater": "Later",
+      "explorerRestarted": "Explorer restarted."
     }
   },
   "fileAuditorSettings": {
@@ -385,7 +473,7 @@
     },
     "randomness": {
       "title": "Randomness",
-      "description": "Control how random the file picker feels. Lower values favor the next files in order.",
+      "description": "Control how random the file picker feels. Low: drifts forward from the last pick. High: fully mixed.",
       "sliderMarks": {
         "0": "0",
         "25": "25",

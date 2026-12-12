@@ -11,8 +11,8 @@ import {
   Title,
 } from "@mantine/core";
 import { BookmarkIcon } from "@phosphor-icons/react";
-import { platform, Platform } from "@tauri-apps/plugin-os";
-import { useEffect, useRef, useState } from "react";
+import { platform } from "@tauri-apps/plugin-os";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppSettings } from "../hooks/useAppSettings";
 import {
@@ -157,16 +157,15 @@ const FileAuditorSettings = () => {
   const bookmarkColors =
     settings.bookmarkColors ?? DEFAULT_BOOKMARK_COLOR_OPTIONS;
 
-  const [isLinux, setIsLinux] = useState(false);
-
-  useEffect(() => {
+  // platform() is synchronous, so read it once during the first render.
+  const [isLinux] = useState(() => {
     try {
-      const currentPlatform: Platform = platform();
-      setIsLinux(currentPlatform === "linux");
+      return platform() === "linux";
     } catch (err) {
       console.error("Failed to detect platform:", err);
+      return false;
     }
-  }, []);
+  });
 
   const handleTrackingToggle = async (checked: boolean) => {
     if (isLinux) return;
@@ -307,14 +306,21 @@ const FileAuditorSettings = () => {
               }
               onChange={(e) => handleTrackingToggle(e.currentTarget.checked)}
             />
-            {!isLinux && (settings.fileAuditor?.allowProcessTracking ?? false) && (
-              <Checkbox
-                checked={settings.fileAuditor?.globalCloseViewerShortcut ?? false}
-                label={t("fileAuditorSettings.globalShortcut.checkboxLabel")}
-                description={t("fileAuditorSettings.globalShortcut.checkboxDescription")}
-                onChange={(e) => handleGlobalShortcutToggle(e.currentTarget.checked)}
-              />
-            )}
+            {!isLinux &&
+              (settings.fileAuditor?.allowProcessTracking ?? false) && (
+                <Checkbox
+                  checked={
+                    settings.fileAuditor?.globalCloseViewerShortcut ?? false
+                  }
+                  label={t("fileAuditorSettings.globalShortcut.checkboxLabel")}
+                  description={t(
+                    "fileAuditorSettings.globalShortcut.checkboxDescription",
+                  )}
+                  onChange={(e) =>
+                    handleGlobalShortcutToggle(e.currentTarget.checked)
+                  }
+                />
+              )}
           </Stack>
 
           <Divider />

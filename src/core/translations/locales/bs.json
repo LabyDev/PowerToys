@@ -6,6 +6,19 @@
     "fileAuditorButton": "Pregled Fajlova",
     "settingsButton": "Postavke"
   },
+  "confirmOpen": {
+    "title": "Otvoriti ovaj fajl?",
+    "message": "{{name}} može pokrenuti kod na vašem računaru. Otvorite ga samo ako mu vjerujete.",
+    "confirm": "Otvori",
+    "cancel": "Otkaži"
+  },
+  "launch": {
+    "title": "Pokretanje",
+    "missingPreset": "Nije naveden naziv preseta.",
+    "missingPath": "Nije navedena mapa.",
+    "presetNotFound": "Preset \"{{name}}\" nije pronađen.",
+    "pathNotFound": "Mapa nije pronađena: {{path}}"
+  },
   "fileAuditor": {
     "title": "Pregled Fajlova",
     "description": "Pregledaj fasciklu fajl po fajl. Koristite prilagodljive prečice za navigaciju, označavanje ili brisanje.",
@@ -77,7 +90,10 @@
       "savePreset": "Sačuvaj preset",
       "presetsButton": "Presets",
       "noPresetsFound": "Nema pronađenih preseta",
-      "openPresetsFolder": "Otvori fasciklu preseta"
+      "openPresetsFolder": "Otvori fasciklu preseta",
+      "clearPreset": "Očisti preset",
+      "nameConflictTitle": "Naziv preseta je već zauzet",
+      "nameConflict": "Naziv preseta daje isti naziv datoteke kao postojeći preset \"{{name}}\". Odaberi drugi naziv."
     },
     "toolbar": {
       "addPath": "Dodaj putanju",
@@ -232,7 +248,8 @@
         "files": "Datoteke",
         "picks": "Odabiri"
       }
-    }
+    },
+    "clearHistory": "Očisti historiju"
   },
   "fileSorter": {
     "title": "Sortiranje Fajlova",
@@ -279,6 +296,34 @@
     "consolePanel": {
       "awaitingFolder": "Čekanje na fasciklu…",
       "directorySet": "Direktorij postavljen: {{path}}"
+    },
+    "manualGroups": {
+      "title": "Ručne grupe",
+      "description": "Navedi naziv ciljnog foldera kako bi se odgovarajuće datoteke grupisale u njega, čak i ako folder još ne postoji.",
+      "inputPlaceholder": "npr. Oshi No Ko",
+      "removeTooltip": "Ukloni grupu",
+      "emptyState": "Nema deklarisanih ručnih grupa.",
+      "manualGroupBadge": "Ručna grupa",
+      "manualGroupBadgeTooltip": "Ovaj folder je deklarisan kao ručna grupa",
+      "copyAllTooltip": "Kopiraj sve nazive grupa u međuspremnik",
+      "bulkImportTooltip": "Masovni uvoz naziva grupa",
+      "bulkImportPlaceholder": "Zalijepi jedan naziv grupe po redu"
+    },
+    "noisePatterns": {
+      "title": "Šabloni šuma",
+      "description": "Regularni izrazi koji se uklanjaju iz naziva datoteka prije poređenja sličnosti (npr. brojevi poglavlja ili tomova, zagrade).",
+      "inputPlaceholder": "Dodaj regex šablon…",
+      "removeTooltip": "Ukloni šablon",
+      "invalidPattern": "Nevažeći regex šablon"
+    },
+    "matchingOptions": {
+      "title": "Opcije poklapanja",
+      "description": "Opće opcije koje utiču na to kako se nazivi datoteka porede pri grupisanju.",
+      "caseSensitiveLabel": "Poklapanje uz razlikovanje velikih i malih slova",
+      "autoGroupSimilarLabel": "Automatski grupiši slične datoteke",
+      "autoGroupSimilarDescription": "Kada nametneš ili prevučeš datoteku u folder, ostale slično imenovane datoteke slijede je, osim ako su već nametnute negdje drugdje.",
+      "substringMatchLabel": "Poklapanje podniza",
+      "substringMatchDescription": "Naziv foldera koji se doslovno pojavljuje u nazivu datoteke (3+ znaka) nameće poklapanje, bez obzira na prag sličnosti."
     }
   },
   "settings": {
@@ -331,6 +376,60 @@
       "title": "Mapa podataka",
       "description": "Sadrži store.json (oznake, postavke) i presete. Otvorite je za pravljenje rezervnih kopija ili migraciju podataka.",
       "openButton": "Otvori AppData mapu"
+    },
+    "globalBookmarks": {
+      "title": "Globalni obilježivači",
+      "description": "Izvezi svoje globalne obilježivače (koriste ih Nasumični odabir datoteka i Revizor datoteka) u JSON datoteku.",
+      "exportButton": "Izvezi globalne obilježivače",
+      "noBookmarks": "Nema globalnih obilježivača za izvoz."
+    },
+    "quickLaunch": {
+      "title": "Brzo pokretanje",
+      "description": "Stavke za meni desnog klika i prečice. Pritisnite Primijeni da ih upišete u sistem.",
+      "windowsHint": "U Windowsu meniju Explorera treba jedno Primijeni. Nakon toga promjene foldera i naziva djeluju odmah.",
+      "drag": "Povucite za promjenu redoslijeda",
+      "label": "Naziv",
+      "action": "Radnja",
+      "preset": "Preset",
+      "hotkey": "Prečica",
+      "hotkeyPlaceholder": "Ctrl+Alt+taster",
+      "folders": "Samo u ovim folderima",
+      "foldersEverywhere": "Svugdje",
+      "foldersAdd": "Dodaj folder",
+      "foldersPick": "Odaberi folder",
+      "showIn": "Prikaži u",
+      "showInOptions": {
+        "folder": "Folder",
+        "folderBackground": "Pozadina foldera",
+        "desktop": "Radna površina"
+      },
+      "actions": {
+        "randomise-folder": "Nasumično pregledaj folder",
+        "pick-folder": "Odaberi nasumičnu datoteku iz foldera",
+        "open-preset": "Otvori preset",
+        "pick-preset": "Odaberi nasumičnu datoteku iz preseta",
+        "sort-folder": "Sortiraj folder",
+        "audit-folder": "Provjeri folder"
+      },
+      "presetMissing": "Preset \"{{name}}\" više ne postoji. Odaberite drugi ili obrišite ovu stavku.",
+      "hotkeyClash": "Druga stavka koristi istu prečicu. Windows će pokrenuti samo jednu od njih.",
+      "linuxBind": "Poveži ovu naredbu s tasterima u postavkama tastature svog desktopa:",
+      "linuxFolderHotkey": "Prečice za radnje nad folderima nisu podržane na Linuxu, samo stavke s presetima. Ova prečica se ignoriše.",
+      "copy": "Kopiraj",
+      "copied": "Kopirano",
+      "delete": "Obriši stavku",
+      "add": "Dodaj stavku",
+      "apply": "Primijeni",
+      "removeAll": "Ukloni sve",
+      "empty": "Nema stavki.",
+      "applied": "Primijenjeno.",
+      "removed": "Uklonjeno.",
+      "error": "Neuspjeh: {{error}}",
+      "restartExplorerTitle": "Ponovo pokrenuti Explorer?",
+      "restartExplorerMessage": "Explorer se mora ponovo pokrenuti da bi učitao ažurirani meni. Otvoreni prozori mapa bit će ponovo otvoreni.",
+      "restartExplorerConfirm": "Ponovo pokreni Explorer",
+      "restartExplorerLater": "Kasnije",
+      "explorerRestarted": "Explorer je ponovo pokrenut."
     }
   },
   "fileAuditorSettings": {
@@ -374,7 +473,7 @@
     },
     "randomness": {
       "title": "Nasumičnost",
-      "description": "Kontrolišite koliko nasumično odabiranje fajlova djeluje. Niže vrijednosti favorizuju sljedeće fajlove po redu.",
+      "description": "Kontrolišite koliko nasumično odabiranje fajlova djeluje. Nisko: pomjera se naprijed od posljednjeg odabira. Visoko: potpuno izmiješano.",
       "sliderMarks": {
         "0": "0",
         "25": "25",
@@ -418,6 +517,20 @@
       "title": "Dijagnostički rezultati",
       "description": "Prikaži bodove vjerovatnoće odabira u stablu datoteka. Korisno za provjeru težina oznaka i nasumičnog ponašanja.",
       "checkboxLabel": "Prikaži bodove u stablu datoteka"
+    },
+    "presetBookmarkExport": {
+      "title": "Obilježivači preseta",
+      "description": "Izvezi obilježivače preseta u JSON datoteku.",
+      "presetSelectLabel": "Preset",
+      "presetSelectPlaceholder": "Odaberi preset",
+      "exportButton": "Izvezi obilježivače preseta",
+      "noBookmarks": "Ovaj preset nema obilježivača za izvoz."
+    },
+    "bookmarkVisibility": {
+      "title": "Vidljivost obilježivača",
+      "description": "Odredi kada se oznake obilježivača prikazuju u stablu datoteka.",
+      "hideUntilHoverLabel": "Sakrij oznake obilježivača dok se ne pređe mišem preko njih",
+      "showWhenSelectedLabel": "Prikaži oznaku obilježivača za trenutno odabranu datoteku"
     }
   }
 }

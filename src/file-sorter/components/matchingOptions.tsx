@@ -73,9 +73,7 @@ const MatchingOptions = ({ disabled, replanPreview }: MatchingOptionsProps) => {
       <Checkbox
         size="xs"
         label={t("fileSorter.matchingOptions.substringMatchLabel")}
-        description={t(
-          "fileSorter.matchingOptions.substringMatchDescription",
-        )}
+        description={t("fileSorter.matchingOptions.substringMatchDescription")}
         checked={substringMatch}
         onChange={(e) => handleSubstringMatchChange(e.currentTarget.checked)}
         disabled={disabled}

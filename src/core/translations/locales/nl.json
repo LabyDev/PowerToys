@@ -6,6 +6,19 @@
     "fileAuditorButton": "Bestanden Controleren",
     "settingsButton": "Instellingen"
   },
+  "confirmOpen": {
+    "title": "Dit bestand openen?",
+    "message": "{{name}} kan code uitvoeren op uw computer. Open het alleen als u het vertrouwt.",
+    "confirm": "Openen",
+    "cancel": "Annuleren"
+  },
+  "launch": {
+    "title": "Starten",
+    "missingPreset": "Er is geen presetnaam opgegeven.",
+    "missingPath": "Er is geen map opgegeven.",
+    "presetNotFound": "Preset \"{{name}}\" is niet gevonden.",
+    "pathNotFound": "Map niet gevonden: {{path}}"
+  },
   "fileAuditor": {
     "title": "Bestanden Controleren",
     "description": "Doorloop een map bestand voor bestand. Gebruik instelbare sneltoetsen om te navigeren, bladwijzers in te stellen of te verwijderen.",
@@ -77,7 +90,10 @@
       "savePreset": "Preset opslaan",
       "presetsButton": "Presets",
       "noPresetsFound": "Geen presets gevonden",
-      "openPresetsFolder": "Presets map openen"
+      "openPresetsFolder": "Presets map openen",
+      "clearPreset": "Preset wissen",
+      "nameConflictTitle": "Presetnaam al in gebruik",
+      "nameConflict": "De presetnaam komt overeen met de bestandsnaam van de bestaande preset \"{{name}}\". Kies een andere naam."
     },
     "toolbar": {
       "addPath": "Pad toevoegen",
@@ -232,7 +248,8 @@
         "files": "Bestanden",
         "picks": "Keuzes"
       }
-    }
+    },
+    "clearHistory": "Geschiedenis wissen"
   },
   "fileSorter": {
     "title": "Bestanden Sorteren",
@@ -279,6 +296,34 @@
     "consolePanel": {
       "awaitingFolder": "Wacht op map…",
       "directorySet": "Map ingesteld: {{path}}"
+    },
+    "manualGroups": {
+      "title": "Handmatige groepen",
+      "description": "Geef een doelmapnaam op zodat passende bestanden daarin worden gegroepeerd, ook als de map nog niet bestaat.",
+      "inputPlaceholder": "bijv. Oshi No Ko",
+      "removeTooltip": "Groep verwijderen",
+      "emptyState": "Geen handmatige groepen opgegeven.",
+      "manualGroupBadge": "Handmatige groep",
+      "manualGroupBadgeTooltip": "Deze map is opgegeven als handmatige groep",
+      "copyAllTooltip": "Alle groepsnamen naar klembord kopiëren",
+      "bulkImportTooltip": "Groepsnamen in bulk importeren",
+      "bulkImportPlaceholder": "Plak één groepsnaam per regel"
+    },
+    "noisePatterns": {
+      "title": "Ruispatronen",
+      "description": "Reguliere expressies die uit bestandsnamen worden verwijderd vóór de gelijkenisvergelijking (bijv. hoofdstuk- of deelnummers, haakjes).",
+      "inputPlaceholder": "Voeg een regex-patroon toe…",
+      "removeTooltip": "Patroon verwijderen",
+      "invalidPattern": "Ongeldig regex-patroon"
+    },
+    "matchingOptions": {
+      "title": "Vergelijkingsopties",
+      "description": "Algemene opties die bepalen hoe bestandsnamen worden vergeleken voor groepering.",
+      "caseSensitiveLabel": "Hoofdlettergevoelig vergelijken",
+      "autoGroupSimilarLabel": "Vergelijkbare bestanden automatisch groeperen",
+      "autoGroupSimilarDescription": "Wanneer je een bestand naar een map forceert of sleept, volgen andere gelijkaardig benoemde bestanden automatisch, tenzij ze al elders zijn geforceerd.",
+      "substringMatchLabel": "Deelstringvergelijking",
+      "substringMatchDescription": "Een mapnaam die letterlijk in een bestandsnaam voorkomt (3+ tekens) forceert een match, ongeacht de gelijkenisdrempel."
     }
   },
   "settings": {
@@ -331,6 +376,60 @@
       "title": "Gegevensmap",
       "description": "Bevat store.json (bladwijzers, instellingen) en presets. Open het om back-ups te maken of uw gegevens te migreren.",
       "openButton": "Open AppData-map"
+    },
+    "globalBookmarks": {
+      "title": "Globale bladwijzers",
+      "description": "Exporteer je globale bladwijzers (gebruikt door Bestandsrandomiser en Bestandsauditor) naar een JSON-bestand.",
+      "exportButton": "Globale bladwijzers exporteren",
+      "noBookmarks": "Geen globale bladwijzers om te exporteren."
+    },
+    "quickLaunch": {
+      "title": "Snelstart",
+      "description": "Items voor het rechtsklikmenu en sneltoetsen. Klik op Toepassen om ze naar het systeem te schrijven.",
+      "windowsHint": "In Windows heeft het Verkenner-menu één keer Toepassen nodig. Daarna werken wijzigingen aan mappen en labels direct.",
+      "drag": "Sleep om te herordenen",
+      "label": "Label",
+      "action": "Actie",
+      "preset": "Preset",
+      "hotkey": "Sneltoets",
+      "hotkeyPlaceholder": "Ctrl+Alt+toets",
+      "folders": "Alleen in deze mappen",
+      "foldersEverywhere": "Overal",
+      "foldersAdd": "Map toevoegen",
+      "foldersPick": "Kies een map",
+      "showIn": "Tonen in",
+      "showInOptions": {
+        "folder": "Map",
+        "folderBackground": "Mapachtergrond",
+        "desktop": "Bureaublad"
+      },
+      "actions": {
+        "randomise-folder": "Een map willekeurig doorlopen",
+        "pick-folder": "Een willekeurig bestand uit een map kiezen",
+        "open-preset": "Een preset openen",
+        "pick-preset": "Een willekeurig bestand uit een preset kiezen",
+        "sort-folder": "Een map sorteren",
+        "audit-folder": "Een map controleren"
+      },
+      "presetMissing": "Preset \"{{name}}\" bestaat niet meer. Kies een andere of verwijder dit item.",
+      "hotkeyClash": "Een ander item gebruikt dezelfde sneltoets. Windows voert er maar één van uit.",
+      "linuxBind": "Koppel dit commando aan de toets in de toetsenbordinstellingen van je bureaublad:",
+      "linuxFolderHotkey": "Sneltoetsen voor maphandelingen worden op Linux niet ondersteund, alleen voorinstellingen. Deze sneltoets wordt genegeerd.",
+      "copy": "Kopiëren",
+      "copied": "Gekopieerd",
+      "delete": "Item verwijderen",
+      "add": "Item toevoegen",
+      "apply": "Toepassen",
+      "removeAll": "Alles verwijderen",
+      "empty": "Geen items.",
+      "applied": "Toegepast.",
+      "removed": "Verwijderd.",
+      "error": "Mislukt: {{error}}",
+      "restartExplorerTitle": "Verkenner herstarten?",
+      "restartExplorerMessage": "Verkenner moet opnieuw starten om het bijgewerkte menu te laden. Geopende mapvensters worden opnieuw geopend.",
+      "restartExplorerConfirm": "Verkenner herstarten",
+      "restartExplorerLater": "Later",
+      "explorerRestarted": "Verkenner is herstart."
     }
   },
   "fileAuditorSettings": {
@@ -374,7 +473,7 @@
     },
     "randomness": {
       "title": "Willekeur",
-      "description": "Beheer hoe willekeurig de bestandkiezer aanvoelt. Lagere waarden geven de voorkeur aan de volgende bestanden op volgorde.",
+      "description": "Beheer hoe willekeurig de bestandkiezer aanvoelt. Laag: schuift vooruit vanaf de laatste keuze. Hoog: volledig door elkaar.",
       "sliderMarks": {
         "0": "0",
         "25": "25",
@@ -418,6 +517,20 @@
       "title": "Debug-scores",
       "description": "Toon selectiekans-scores inline in de bestandsboom. Handig voor het controleren van bladwijzergewichten en willekeurig gedrag.",
       "checkboxLabel": "Scores tonen in bestandsboom"
+    },
+    "presetBookmarkExport": {
+      "title": "Presetbladwijzers",
+      "description": "Exporteer de bladwijzers van een preset naar een JSON-bestand.",
+      "presetSelectLabel": "Preset",
+      "presetSelectPlaceholder": "Selecteer een preset",
+      "exportButton": "Presetbladwijzers exporteren",
+      "noBookmarks": "Deze preset heeft geen bladwijzers om te exporteren."
+    },
+    "bookmarkVisibility": {
+      "title": "Zichtbaarheid van bladwijzers",
+      "description": "Bepaal wanneer bladwijzerlabels in de bestandsboom worden getoond.",
+      "hideUntilHoverLabel": "Verberg bladwijzerlabels tot je erover beweegt",
+      "showWhenSelectedLabel": "Toon het bladwijzerlabel voor het geselecteerde bestand"
     }
   }
 }

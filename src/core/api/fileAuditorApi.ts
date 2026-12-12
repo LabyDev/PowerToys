@@ -40,3 +40,6 @@ export const watchAuditFolder = (path: string): Promise<void> =>
 
 export const stopWatchingFolder = (): Promise<void> =>
   invoke<void>("stop_watching_folder");
+
+export const openAuditFolder = (path: string): Promise<string> =>
+  invoke<string>("open_audit_folder", { path });

@@ -38,8 +38,11 @@ export type AppStateData = {
   paths: SavedPath[];
   files: FileEntry[];
   history: HistoryEntry[];
+  trackingEnabled: boolean;
   filterRules: FilterRule[];
   pickCounts: Record<string, number>;
+  recencyList: number[];
+  picksSinceDecay?: number;
 };
 
 /** Per-file score from the randomiser algorithm */
@@ -91,7 +94,7 @@ export type FlattenedNode = {
 /** File entry in the randomiser */
 export type FileEntry = FileEntryBase & {
   excluded: boolean;
-  hash: string;
+  hash?: string | null;
   bookmark?: BookmarkInfo;
 };
 
@@ -104,11 +107,7 @@ export type BookmarkInfo = {
 /** Filter rule definitions */
 export type FilterAction = "include" | "exclude";
 export type FilterMatchType =
-  | "contains"
-  | "startsWith"
-  | "endsWith"
-  | "regex"
-  | "bookmarks";
+  "contains" | "startsWith" | "endsWith" | "regex" | "bookmarks";
 
 export type FilterRule = {
   id: string;

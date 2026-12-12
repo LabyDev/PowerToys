@@ -1,4 +1,6 @@
-use crate::models::settings::{AppSettings, FileAuditorKeybinds, FileSorterSettings};
+use crate::models::settings::{
+    AppSettings, FileAuditorKeybinds, FileSorterSettings, QuickLaunchApplyResult, QuickLaunchEntry,
+};
 use crate::models::Bookmark;
 use crate::models::DarkModeOption;
 use crate::models::LanguageOption;
@@ -54,11 +56,15 @@ pub fn set_app_settings(
 
     store.set("settings", serde_json::to_value(&settings).unwrap());
     store.save().map_err(|e| e.to_string())?;
+    // Folder and label edits reach the Explorer menu without Apply.
+    #[cfg(windows)]
+    let _ = crate::quick_launch::sync_config(&settings.quick_launch.entries);
     Ok(settings)
 }
 
 /// Toggle auditor process tracking
 #[tauri::command]
+#[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
 pub fn toggle_auditor_process_tracking(
     app: AppHandle<Wry>,
     enable: bool,
@@ -81,6 +87,7 @@ pub fn toggle_auditor_process_tracking(
 
 /// Toggle process tracking
 #[tauri::command]
+#[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
 pub fn toggle_process_tracking(app: AppHandle<Wry>, enable: bool) -> Result<AppSettings, String> {
     let mut settings = get_app_settings(app.clone())?;
 
@@ -172,6 +179,41 @@ pub fn set_randomness_level(app: AppHandle<Wry>, level: u8) -> Result<AppSetting
     settings.file_randomiser.randomness_level = level;
     set_app_settings(app, settings.clone())?;
     Ok(settings)
+}
+
+// Platform code lives in `quick_launch/` (Windows and Linux folders).
+#[tauri::command]
+pub fn quick_launch_apply(
+    app: AppHandle<Wry>,
+    entries: Vec<QuickLaunchEntry>,
+) -> Result<QuickLaunchApplyResult, String> {
+    crate::quick_launch::apply(app.path().resource_dir().ok(), &entries)
+}
+
+#[tauri::command]
+pub fn quick_launch_remove() -> Result<(), String> {
+    crate::quick_launch::remove()
+}
+
+/// Linux only: the command to bind to a key in the desktop's keyboard settings.
+#[tauri::command]
+pub fn quick_launch_hotkey_command(entry: QuickLaunchEntry) -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    return crate::quick_launch::hotkey_command(&entry);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = entry;
+        Err("Only available on Linux".into())
+    }
+}
+
+/// Windows only: restarts Explorer so it loads the updated shell extension. Runs on a worker
+/// thread because shutting Explorer down can take seconds.
+#[tauri::command]
+pub async fn restart_explorer() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(crate::quick_launch::restart_explorer)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

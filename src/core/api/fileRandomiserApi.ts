@@ -1,5 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { AppStateData, FileScore } from "../../types/filerandomiser";
+import {
+  AppStateData,
+  FileScore,
+  RandomiserPreset,
+} from "../../types/filerandomiser";
 import { Bookmark } from "../../types/common";
 
 export const getAppState = () => invoke<AppStateData>("get_app_state");
@@ -17,7 +21,8 @@ export const crawlPaths = (
   localBookmarks: Bookmark[],
 ) => invoke("crawl_paths", { globalBookmarks, localBookmarks });
 
-export const openFileById = (id: number) => invoke("open_file_by_id", { id });
+export const openFileById = (id: number, force = false) =>
+  invoke("open_file_by_id", { id, force });
 
 export const pickRandomFile = () => invoke("pick_random_file");
 
@@ -45,3 +50,10 @@ export const saveCsv = (filename: string, content: string) =>
 
 export const exportBookmarks = (bookmarks: Bookmark[], filename: string) =>
   invoke<void>("export_bookmarks", { bookmarks, filename });
+
+export const randomiserLaunch = (
+  path: string | null,
+  preset: string | null,
+  pick: boolean,
+) =>
+  invoke<RandomiserPreset | null>("randomiser_launch", { path, preset, pick });

@@ -1,0 +1,18 @@
+[package]
+name = "migrate-bookmarks"
+version = "0.1.0"
+edition = "2021"
+description = "Converts PowerToys 3.x bookmark ids to the 4.0.0 id format"
+
+[dependencies]
+serde_json = "1"
+
+[workspace]
+
+# Small, self contained binary for the GitHub release.
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+codegen-units = 1
+panic = "abort"

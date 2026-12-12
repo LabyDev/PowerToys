@@ -13,7 +13,8 @@ import {
   Title,
   Tooltip,
 } from "@mantine/core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -92,10 +93,13 @@ const StatsWindow = () => {
   useEffect(() => {
     fetchData();
     let unlistenPick: (() => void) | null = null;
+    let cancelled = false;
     listen("file-picked", () => fetchData()).then((fn) => {
-      unlistenPick = fn;
+      if (cancelled) fn();
+      else unlistenPick = fn;
     });
     return () => {
+      cancelled = true;
       unlistenPick?.();
     };
   }, []);
@@ -122,14 +126,20 @@ const StatsWindow = () => {
     [appState?.pickCounts],
   );
 
+  // Keyed by path in history (ids change on re-crawl), then mapped to current ids.
   const lastPickedMap = useMemo(() => {
-    const m = new Map<number, Date>();
+    const byPath = new Map<string, Date>();
     for (const h of appState?.history ?? []) {
       const d = new Date(h.openedAt);
-      if (!m.has(h.id) || d > m.get(h.id)!) m.set(h.id, d);
+      if (!byPath.has(h.path) || d > byPath.get(h.path)!) byPath.set(h.path, d);
+    }
+    const m = new Map<number, Date>();
+    for (const f of appState?.files ?? []) {
+      const d = byPath.get(f.path);
+      if (d) m.set(f.id, d);
     }
     return m;
-  }, [appState?.history]);
+  }, [appState?.history, appState?.files]);
 
   const derivedStats = useMemo(() => {
     const inc = scores.filter((s) => !s.isExcluded);
@@ -174,6 +184,20 @@ const StatsWindow = () => {
       return sortAsc ? cmp : -cmp;
     });
   }, [scores, sortKey, sortAsc, pickCounts, lastPickedMap, derivedStats]);
+
+  const tableScrollRef = useRef<HTMLDivElement>(null);
+  const rowVirtualizer = useVirtualizer({
+    count: sortedScores.length,
+    getScrollElement: () => tableScrollRef.current,
+    estimateSize: () => 33,
+    overscan: 12,
+  });
+  const virtualRows = rowVirtualizer.getVirtualItems();
+  const padTop = virtualRows.length > 0 ? virtualRows[0].start : 0;
+  const padBottom =
+    virtualRows.length > 0
+      ? rowVirtualizer.getTotalSize() - virtualRows[virtualRows.length - 1].end
+      : 0;
 
   if (!appState) {
     return (
@@ -470,7 +494,12 @@ const StatsWindow = () => {
           title={t(`${sw}.table.title`, { count: scores.length })}
           sub={t(`${sw}.table.sub`)}
         >
-          <ScrollArea style={{ height: "42vh" }} type="auto" offsetScrollbars>
+          <ScrollArea
+            style={{ height: "42vh" }}
+            type="auto"
+            offsetScrollbars
+            viewportRef={tableScrollRef}
+          >
             <Table
               striped
               highlightOnHover
@@ -505,7 +534,13 @@ const StatsWindow = () => {
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {sortedScores.map((s) => {
+                {padTop > 0 && (
+                  <Table.Tr style={{ height: padTop }}>
+                    <Table.Td colSpan={8} p={0} style={{ border: 0 }} />
+                  </Table.Tr>
+                )}
+                {virtualRows.map((vr) => {
+                  const s = sortedScores[vr.index];
                   const picks = pickCounts[String(s.id)] ?? 0;
                   const expectedPct =
                     totalIncludedWeight > 0
@@ -567,6 +602,11 @@ const StatsWindow = () => {
                     </Table.Tr>
                   );
                 })}
+                {padBottom > 0 && (
+                  <Table.Tr style={{ height: padBottom }}>
+                    <Table.Td colSpan={8} p={0} style={{ border: 0 }} />
+                  </Table.Tr>
+                )}
               </Table.Tbody>
             </Table>
           </ScrollArea>

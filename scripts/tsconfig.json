@@ -1,0 +1,14 @@
+{
+  // Type-checking for the Bun scripts in this folder (run with `bun scripts/<name>.ts`).
+  // Separate from the app's tsconfig because these run under Bun, not in the browser.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["."]
+}

@@ -1,7 +1,7 @@
 import { FileEntryBase } from "./common";
 
-/** File entry used in sorter */
-export type SorterFileEntry = FileEntryBase & {
+/** File entry used in sorter (Rust SorterFileEntry has no id) */
+export type SorterFileEntry = Omit<FileEntryBase, "id"> & {
   size: number;
   /** [start, end) byte ranges of detected noise substrings within the file name */
   noiseRanges: [number, number][];

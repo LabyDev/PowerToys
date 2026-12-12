@@ -12,9 +12,9 @@ import {
   Title,
 } from "@mantine/core";
 import { DownloadSimpleIcon } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { platform, Platform } from "@tauri-apps/plugin-os";
+import { platform } from "@tauri-apps/plugin-os";
 import { invoke } from "@tauri-apps/api/core";
 
 import { useAppSettings } from "../hooks/useAppSettings";
@@ -48,7 +48,15 @@ const FileRandomiserSettings = () => {
     settingsRef.current = settings;
   }, [settings]);
 
-  const [isLinux, setIsLinux] = useState(false);
+  // platform() is synchronous, so read it once during the first render.
+  const [isLinux] = useState(() => {
+    try {
+      return platform() === "linux";
+    } catch (err) {
+      console.error("Failed to detect platform:", err);
+      return false;
+    }
+  });
 
   const [presets, setPresets] = useState<RandomiserPreset[]>([]);
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
@@ -75,45 +83,36 @@ const FileRandomiserSettings = () => {
     settings.fileRandomiser.randomnessLevel ?? 50,
   );
 
-  // Local slider state for color weights — avoids invoking on every drag tick
+  // Builds the per-colour weight map shown by the sliders from the persisted preference.
+  const buildColorWeights = (
+    colors: Record<string, ColorWeightEntry> | undefined,
+  ): Record<string, ColorWeightEntry> =>
+    Object.fromEntries(
+      colorOptions.map(({ hex }) => [hex, colors?.[hex] ?? DEFAULT_ENTRY]),
+    );
+
+  // Local slider state for color weights, avoids invoking on every drag tick
   const [localColorWeights, setLocalColorWeights] = useState<
     Record<string, ColorWeightEntry>
-  >(() =>
-    Object.fromEntries(
-      colorOptions.map(({ hex }) => [
-        hex,
-        pref?.colors?.[hex] ?? DEFAULT_ENTRY,
-      ]),
-    ),
-  );
+  >(() => buildColorWeights(pref?.colors));
 
   // ---- Sync from external settings changes ----
+  // React's "adjust state while rendering" pattern: remember the previous
+  // persisted value and re-seed the local copy when it changes, instead of
+  // calling setState inside an effect (which costs an extra render pass).
 
-  useEffect(() => {
-    setLocalRandomnessValue(settings.fileRandomiser.randomnessLevel ?? 50);
-  }, [settings.fileRandomiser.randomnessLevel]);
+  const persistedRandomness = settings.fileRandomiser.randomnessLevel;
+  const [prevRandomness, setPrevRandomness] = useState(persistedRandomness);
+  if (prevRandomness !== persistedRandomness) {
+    setPrevRandomness(persistedRandomness);
+    setLocalRandomnessValue(persistedRandomness ?? 50);
+  }
 
-  useEffect(() => {
-    setLocalColorWeights(
-      Object.fromEntries(
-        colorOptions.map(({ hex }) => [
-          hex,
-          pref?.colors?.[hex] ?? DEFAULT_ENTRY,
-        ]),
-      ),
-    );
-  }, [pref?.colors]);
-
-  // ---- OS detection ----
-
-  useEffect(() => {
-    try {
-      const currentPlatform: Platform = platform();
-      setIsLinux(currentPlatform === "linux");
-    } catch (err) {
-      console.error("Failed to detect platform:", err);
-    }
-  }, []);
+  const [prevColors, setPrevColors] = useState(pref?.colors);
+  if (prevColors !== pref?.colors) {
+    setPrevColors(pref?.colors);
+    setLocalColorWeights(buildColorWeights(pref?.colors));
+  }
 
   // ---- Shared save helper ----
 
@@ -146,17 +145,23 @@ const FileRandomiserSettings = () => {
 
   // ---- Randomness level (debounced) ----
 
+  // Effect Event: always sees the latest settings but does not restart the
+  // debounce timer when they change (only slider movement should).
+  const persistRandomness = useEffectEvent(async (value: number) => {
+    if (value === settings.fileRandomiser.randomnessLevel) return;
+    try {
+      const updated = await setRandomnessLevel(value);
+      setSettings(updated);
+    } catch (err) {
+      console.error("Failed to update randomness level:", err);
+    }
+  });
+
   useEffect(() => {
-    const handler = setTimeout(async () => {
-      if (localRandomnessValue !== settings.fileRandomiser.randomnessLevel) {
-        try {
-          const updated = await setRandomnessLevel(localRandomnessValue);
-          setSettings(updated);
-        } catch (err) {
-          console.error("Failed to update randomness level:", err);
-        }
-      }
-    }, 300);
+    const handler = setTimeout(
+      () => persistRandomness(localRandomnessValue),
+      300,
+    );
     return () => clearTimeout(handler);
   }, [localRandomnessValue]);
 
@@ -164,9 +169,9 @@ const FileRandomiserSettings = () => {
 
   const handleBookmarkPrefToggle = async (checked: boolean): Promise<void> => {
     await saveSettings({
-      ...settings,
+      ...settingsRef.current,
       fileRandomiser: {
-        ...settings.fileRandomiser,
+        ...settingsRef.current.fileRandomiser,
         bookmarkPreference: {
           ...pref,
           enabled: checked,
@@ -189,21 +194,29 @@ const FileRandomiserSettings = () => {
     }));
   };
 
-  useEffect(() => {
-    if (!colorWeightsDirtyRef.current) return;
-    const handler = setTimeout(async () => {
+  // Effect Event: reads the latest pref/saveSettings without retriggering the debounce.
+  const persistColorWeights = useEffectEvent(
+    async (colors: Record<string, ColorWeightEntry>) => {
       colorWeightsDirtyRef.current = false;
       await saveSettings({
-        ...settings,
+        ...settingsRef.current,
         fileRandomiser: {
-          ...settings.fileRandomiser,
+          ...settingsRef.current.fileRandomiser,
           bookmarkPreference: {
             ...pref,
-            colors: localColorWeights,
+            colors,
           },
         },
       });
-    }, 400);
+    },
+  );
+
+  useEffect(() => {
+    if (!colorWeightsDirtyRef.current) return;
+    const handler = setTimeout(
+      () => persistColorWeights(localColorWeights),
+      400,
+    );
     return () => clearTimeout(handler);
   }, [localColorWeights]);
 
@@ -469,9 +482,9 @@ const FileRandomiserSettings = () => {
               )}
               onChange={(v) =>
                 saveSettings({
-                  ...settings,
+                  ...settingsRef.current,
                   fileRandomiser: {
-                    ...settings.fileRandomiser,
+                    ...settingsRef.current.fileRandomiser,
                     historyRetentionDays: Number(v),
                   },
                 })
@@ -518,9 +531,9 @@ const FileRandomiserSettings = () => {
               label={t("fileRandomiserSettings.persistRecency.checkboxLabel")}
               onChange={(e) =>
                 saveSettings({
-                  ...settings,
+                  ...settingsRef.current,
                   fileRandomiser: {
-                    ...settings.fileRandomiser,
+                    ...settingsRef.current.fileRandomiser,
                     persistRecency: e.currentTarget.checked,
                   },
                 })
@@ -545,9 +558,9 @@ const FileRandomiserSettings = () => {
               label={t("fileRandomiserSettings.pathWeights.checkboxLabel")}
               onChange={(e) =>
                 saveSettings({
-                  ...settings,
+                  ...settingsRef.current,
                   fileRandomiser: {
-                    ...settings.fileRandomiser,
+                    ...settingsRef.current.fileRandomiser,
                     pathWeightsEnabled: e.currentTarget.checked,
                   },
                 })

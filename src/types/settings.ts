@@ -1,4 +1,5 @@
 import { Bookmark, BookmarkColorOption } from "./common";
+import { FileSorterSettings } from "./filesorter";
 
 /** Language options */
 export type LanguageOption = "en" | "nl" | "bs" | "de" | "pl";
@@ -50,5 +51,36 @@ export type AppSettings = {
     showBookmarkWhenSelected?: boolean;
   };
   fileAuditor?: FileAuditorSettings;
+  fileSorter: FileSorterSettings;
   bookmarkColors: BookmarkColorOption[];
+  quickLaunch: QuickLaunchSettings;
+};
+
+export type QuickLaunchAction =
+  | "randomise-folder"
+  | "pick-folder"
+  | "open-preset"
+  | "pick-preset"
+  | "sort-folder"
+  | "audit-folder";
+
+export type QuickLaunchShowIn = "folder" | "folderBackground" | "desktop";
+
+export type QuickLaunchEntry = {
+  id: string;
+  label: string;
+  action: QuickLaunchAction;
+  preset?: string;
+  showIn: QuickLaunchShowIn[];
+  hotkey?: string;
+  folders?: string[];
+};
+
+export type QuickLaunchSettings = {
+  entries: QuickLaunchEntry[];
+};
+
+/** What Apply returns; true on Windows when Explorer still runs an older shell extension DLL. */
+export type QuickLaunchApplyResult = {
+  explorerRestartNeeded: boolean;
 };

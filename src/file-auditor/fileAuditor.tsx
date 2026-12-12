@@ -14,7 +14,16 @@ import {
 } from "@mantine/core";
 import { BookmarkIcon, FolderOpenIcon } from "@phosphor-icons/react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useLocation } from "react-router";
+import { modals } from "@mantine/modals";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
 import { useAppSettings } from "../core/hooks/useAppSettings";
@@ -27,6 +36,7 @@ import {
 } from "@tauri-apps/plugin-global-shortcut";
 import "./fileAuditor.css";
 import { formatBytes } from "../utils/formatBytes";
+import { confirmOpen, isRiskyPath } from "../utils/confirmOpen";
 import { displayKey } from "../utils/displayKey";
 import { DEFAULT_AUDITOR_KEYBINDS } from "./auditorKeybinds";
 
@@ -110,7 +120,23 @@ const saveSession = (
   );
 const clearSession = () => localStorage.removeItem(SESSION_KEY);
 
+// Opens a file, first asking the user if it is an executable type.
+// Resolves false when the user declined.
+const openAuditFileConfirmed = async (
+  path: string,
+  track: boolean,
+): Promise<boolean> => {
+  if (
+    isRiskyPath(path) &&
+    !(await confirmOpen(path.split(/[\\/]/).pop() ?? path))
+  )
+    return false;
+  await auditorApi.openAuditFile(path, track);
+  return true;
+};
+
 const FileAuditor = () => {
+  const location = useLocation();
   const { t } = useTranslation();
   const { settings, globalBookmarks, setGlobalBookmarks } = useAppSettings();
 
@@ -127,7 +153,16 @@ const FileAuditor = () => {
     setSavedSession(loadSession());
   }, []);
 
+  // Activity re-runs this when the page is shown again, so resume the watcher.
+  // Effect Event: reads the latest isAuditing/folderPath, while the effect
+  // itself still runs only on show/hide (empty dependency array).
+  const resumeWatcher = useEffectEvent(() => {
+    if (isAuditing && folderPath)
+      auditorApi.watchAuditFolder(folderPath).catch(() => {});
+  });
+
   useEffect(() => {
+    resumeWatcher();
     return () => {
       auditorApi.stopWatchingFolder().catch(() => {});
     };
@@ -212,11 +247,17 @@ const FileAuditor = () => {
     overscan: 15,
   });
 
-  useEffect(() => {
+  // Effect Event: the virtualizer and rows change identity every render, but
+  // we only want to scroll when the selected index changes.
+  const scrollToCurrent = useEffectEvent(() => {
     const idx = virtualRows.findIndex(
       (r) => r.type === "file" && r.file.globalIdx === index,
     );
     if (idx !== -1) rowVirtualizer.scrollToIndex(idx, { align: "center" });
+  });
+
+  useEffect(() => {
+    scrollToCurrent();
   }, [index]);
 
   // Removes the file at `idx` (from an explicit delete, or a watcher-detected
@@ -259,11 +300,13 @@ const FileAuditor = () => {
     indexRef.current = nextIdx;
     setIndex(nextIdx);
     if (wasCurrent && autoOpenRef.current) {
-      await auditorApi.openAuditFile(
-        remaining[nextIdx].path,
-        trackingEnabledRef.current,
-      );
-      setViewerOpen(true);
+      if (
+        await openAuditFileConfirmed(
+          remaining[nextIdx].path,
+          trackingEnabledRef.current,
+        )
+      )
+        setViewerOpen(true);
     }
   }, []);
 
@@ -286,6 +329,7 @@ const FileAuditor = () => {
   useEffect(() => {
     let unlistenRenamed: (() => void) | null = null;
     let unlistenRemoved: (() => void) | null = null;
+    let cancelled = false;
 
     listen<{ fromPath: string; toPath: string }>(
       "audit-file-renamed",
@@ -296,16 +340,23 @@ const FileAuditor = () => {
           event.payload.toPath,
         );
       },
-    ).then((fn) => (unlistenRenamed = fn));
+    ).then((fn) => {
+      if (cancelled) fn();
+      else unlistenRenamed = fn;
+    });
 
     listen<{ path: string }>("audit-file-removed", (event) => {
       const idx = filesRef.current.findIndex(
         (x) => x.path === event.payload.path,
       );
       if (idx !== -1) removeFileAt(idx);
-    }).then((fn) => (unlistenRemoved = fn));
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlistenRemoved = fn;
+    });
 
     return () => {
+      cancelled = true;
       if (unlistenRenamed) unlistenRenamed();
       if (unlistenRemoved) unlistenRemoved();
     };
@@ -325,11 +376,13 @@ const FileAuditor = () => {
       setIndex(idx);
       if (autoOpenRef.current) {
         try {
-          await auditorApi.openAuditFile(
-            f[idx].path,
-            trackingEnabledRef.current,
-          );
-          setViewerOpen(true);
+          if (
+            await openAuditFileConfirmed(
+              f[idx].path,
+              trackingEnabledRef.current,
+            )
+          )
+            setViewerOpen(true);
         } catch (err) {
           if (err === "file_not_found") await removeFileAt(idx);
           else console.error("Open failed:", err);
@@ -359,11 +412,13 @@ const FileAuditor = () => {
       setIndex(next);
       if (autoOpenRef.current) {
         try {
-          await auditorApi.openAuditFile(
-            f[next].path,
-            trackingEnabledRef.current,
-          );
-          setViewerOpen(true);
+          if (
+            await openAuditFileConfirmed(
+              f[next].path,
+              trackingEnabledRef.current,
+            )
+          )
+            setViewerOpen(true);
         } catch (err) {
           if (err === "file_not_found") await removeFileAt(next);
           else console.error("Open failed:", err);
@@ -373,23 +428,30 @@ const FileAuditor = () => {
     [removeFileAt],
   );
 
+  const deletingRef = useRef(false);
+
   const deleteFile = useCallback(async () => {
-    const idx = indexRef.current;
-    const file = filesRef.current[idx];
+    if (deletingRef.current) return;
+    const file = filesRef.current[indexRef.current];
     if (!file) return;
 
+    deletingRef.current = true;
     try {
-      await auditorApi.deleteToTrash(file.path);
-    } catch (err) {
-      if (err === "file_not_found") {
-        await removeFileAt(idx);
-      } else {
-        console.error("Delete failed:", err);
+      try {
+        await auditorApi.deleteToTrash(file.path);
+      } catch (err) {
+        if (err !== "file_not_found") {
+          console.error("Delete failed:", err);
+          return;
+        }
       }
-      return;
-    }
 
-    await removeFileAt(idx);
+      // Look the file up by path: the list may have changed during the await.
+      const idx = filesRef.current.findIndex((x) => x.path === file.path);
+      if (idx !== -1) await removeFileAt(idx);
+    } finally {
+      deletingRef.current = false;
+    }
   }, [removeFileAt]);
 
   const setBookmark = useCallback(
@@ -397,70 +459,78 @@ const FileAuditor = () => {
       const file = filesRef.current[indexRef.current];
       if (!file) return;
       const color = bookmarkColors[slot - 1]?.hex ?? null;
-      const existing = globalBookmarks ?? [];
-      const without = existing.filter((b) => b.hash !== file.hash);
-      await setGlobalBookmarks(
-        color
+      await setGlobalBookmarks((existing) => {
+        const without = existing.filter((b) => b.hash !== file.hash);
+        return color
           ? [...without, { path: file.path, hash: file.hash, color }]
-          : without,
-      );
+          : without;
+      });
     },
-    [bookmarkColors, globalBookmarks, setGlobalBookmarks],
+    [bookmarkColors, setGlobalBookmarks],
   );
 
   const clearBookmark = useCallback(async () => {
     const file = filesRef.current[indexRef.current];
     if (!file) return;
-    await setGlobalBookmarks(
-      (globalBookmarks ?? []).filter((b) => b.hash !== file.hash),
+    await setGlobalBookmarks((existing) =>
+      existing.filter((b) => b.hash !== file.hash),
     );
-  }, [globalBookmarks, setGlobalBookmarks]);
+  }, [setGlobalBookmarks]);
+
+  const onKey = useEffectEvent(async (e: KeyboardEvent) => {
+    const kb = settings?.fileAuditor?.keybinds ?? DEFAULT_AUDITOR_KEYBINDS;
+    const tag = (e.target as HTMLElement).tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const key = e.key.toLowerCase();
+    const isNav =
+      key === kb.prev.toLowerCase() || key === kb.next.toLowerCase();
+    if (e.repeat && !isNav) return;
+    if (key === kb.prev.toLowerCase()) await navigate(-1);
+    else if (key === kb.next.toLowerCase()) await navigate(1);
+    else if (key === kb.delete.toLowerCase()) await deleteFile();
+    else if (key === kb.clearBookmark.toLowerCase()) await clearBookmark();
+    else if (
+      (kb.closeViewer ?? "w").toLowerCase() === key &&
+      autoOpen &&
+      filesRef.current[indexRef.current] &&
+      !(
+        (settings?.fileAuditor?.globalCloseViewerShortcut ?? false) &&
+        (settings?.fileAuditor?.allowProcessTracking ?? false)
+      )
+    ) {
+      setViewerOpen(false);
+      await auditorApi.closeTrackedFile(
+        filesRef.current[indexRef.current].path,
+      );
+    } else if (key === kb.stop.toLowerCase()) {
+      if (
+        (settings?.fileAuditor?.allowProcessTracking ?? false) &&
+        filesRef.current[indexRef.current]
+      )
+        await auditorApi.forgetTrackedFile(
+          filesRef.current[indexRef.current].path,
+        );
+      await auditorApi.stopWatchingFolder();
+      clearSession();
+      setIsAuditing(false);
+    } else {
+      const effectiveBookmarkKeys = bookmarkColors.map(
+        (_, i) => kb.bookmarks[i] ?? String(i + 1),
+      );
+      const slot = effectiveBookmarkKeys.findIndex(
+        (k) => k.toLowerCase() === key,
+      );
+      if (slot !== -1) await setBookmark(slot + 1);
+    }
+  });
 
   useEffect(() => {
     if (!isAuditing) return;
-    const kb = settings?.fileAuditor?.keybinds ?? DEFAULT_AUDITOR_KEYBINDS;
-    const onKey = async (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement).tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
-      const key = e.key.toLowerCase();
-      if (key === kb.prev.toLowerCase()) await navigate(-1);
-      else if (key === kb.next.toLowerCase()) await navigate(1);
-      else if (key === kb.delete.toLowerCase()) await deleteFile();
-      else if (key === kb.clearBookmark.toLowerCase()) await clearBookmark();
-      else if (
-        (kb.closeViewer ?? "w").toLowerCase() === key &&
-        autoOpenRef.current &&
-        filesRef.current[indexRef.current] &&
-        !(
-          (settings?.fileAuditor?.globalCloseViewerShortcut ?? false) &&
-          (settings?.fileAuditor?.allowProcessTracking ?? false)
-        )
-      ) {
-        setViewerOpen(false);
-        await auditorApi.closeTrackedFile(
-          filesRef.current[indexRef.current].path,
-        );
-      } else if (key === kb.stop.toLowerCase()) {
-        if (trackingEnabledRef.current && filesRef.current[indexRef.current])
-          await auditorApi.forgetTrackedFile(
-            filesRef.current[indexRef.current].path,
-          );
-        await auditorApi.stopWatchingFolder();
-        clearSession();
-        setIsAuditing(false);
-      } else {
-        const effectiveBookmarkKeys = bookmarkColors.map(
-          (_, i) => kb.bookmarks[i] ?? String(i + 1),
-        );
-        const slot = effectiveBookmarkKeys.findIndex(
-          (k) => k.toLowerCase() === key,
-        );
-        if (slot !== -1) await setBookmark(slot + 1);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [isAuditing, navigate, deleteFile, setBookmark, clearBookmark, settings]);
+    const onKeyDown = (e: KeyboardEvent) => onKey(e);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isAuditing]);
 
   const allowTracking = settings?.fileAuditor?.allowProcessTracking ?? false;
 
@@ -490,19 +560,49 @@ const FileAuditor = () => {
     };
   }, [isAuditing, autoOpen, allowTracking, settings, viewerOpen]);
 
-  const handlePickFolder = async () => {
-    const path = await auditorApi.pickAuditFolder();
-    if (!path) return;
-    setFolderPath(path);
+  const loadFolder = async (path: string) => {
     setIsLoading(true);
     try {
       const result = await auditorApi.auditListFiles(path);
+      setFolderPath(path);
       setFiles(result);
       filesRef.current = result;
+    } catch (err) {
+      console.error("Failed to list folder:", err);
     } finally {
       setIsLoading(false);
     }
   };
+
+  const handlePickFolder = async () => {
+    const path = await auditorApi.pickAuditFolder();
+    if (path) await loadFolder(path);
+  };
+
+  // Folder handed over by a launch request (handled once per navigation)
+  const handledLaunchKey = useRef<string | null>(null);
+  // Effect Event: reads the latest location.state and t without retriggering
+  // the effect, which must run only when the navigation key changes.
+  const handleLaunch = useEffectEvent(() => {
+    if (handledLaunchKey.current === location.key) return;
+    handledLaunchKey.current = location.key;
+    const launchPath = (location.state as { launchPath?: string } | null)
+      ?.launchPath;
+    if (!launchPath) return;
+    auditorApi
+      .openAuditFolder(launchPath)
+      .then(loadFolder)
+      .catch(() =>
+        modals.open({
+          title: t("launch.title"),
+          children: t("launch.pathNotFound", { path: launchPath }),
+        }),
+      );
+  });
+
+  useEffect(() => {
+    handleLaunch();
+  }, [location.key]);
 
   const handleStart = async () => {
     if (!files.length) return;
@@ -513,11 +613,13 @@ const FileAuditor = () => {
     setIsAuditing(true);
     if (folderPath) await auditorApi.watchAuditFolder(folderPath);
     if (autoOpen) {
-      await auditorApi.openAuditFile(
-        files[startIdx].path,
-        trackingEnabledRef.current,
-      );
-      setViewerOpen(true);
+      if (
+        await openAuditFileConfirmed(
+          files[startIdx].path,
+          trackingEnabledRef.current,
+        )
+      )
+        setViewerOpen(true);
     }
   };
 
@@ -529,6 +631,13 @@ const FileAuditor = () => {
       const result = await auditorApi.auditListFiles(savedSession.folderPath);
       setFiles(result);
       filesRef.current = result;
+
+      // Nothing left to audit: drop the stale session instead of auditing index -1.
+      if (!result.length) {
+        clearSession();
+        setSavedSession(null);
+        return;
+      }
 
       // Prefer relocating the exact file we left off on (matched by content
       // hash, which survives a rename since it's derived from size+mtime,
@@ -556,12 +665,18 @@ const FileAuditor = () => {
       setIsAuditing(true);
       await auditorApi.watchAuditFolder(savedSession.folderPath);
       if (autoOpenRef.current && result[resumeIdx]) {
-        await auditorApi.openAuditFile(
-          result[resumeIdx].path,
-          trackingEnabledRef.current,
-        );
-        setViewerOpen(true);
+        if (
+          await openAuditFileConfirmed(
+            result[resumeIdx].path,
+            trackingEnabledRef.current,
+          )
+        )
+          setViewerOpen(true);
       }
+      setSavedSession(null);
+    } catch (err) {
+      console.error("Failed to resume session:", err);
+      clearSession();
       setSavedSession(null);
     } finally {
       setIsLoading(false);

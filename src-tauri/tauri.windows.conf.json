@@ -1,0 +1,11 @@
+{
+  "build": {
+    "beforeDevCommand": "bun run build:shellext && bun run dev",
+    "beforeBuildCommand": "bun run build:shellext && bun run build"
+  },
+  "bundle": {
+    "resources": {
+      "shellext/target/release/labys_shellext.dll": "labys_shellext.dll"
+    }
+  }
+}

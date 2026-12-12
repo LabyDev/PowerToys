@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Stack
 
-Tauri v2 desktop app (Windows/Linux). Frontend: React 18 + TypeScript + Mantine v7 + React Router v7. Backend: Rust. Package manager: Bun.
+Tauri v2 desktop app (Windows/Linux). Frontend: React 19 + TypeScript + Mantine v9 + React Router v8 + Vite 8. Backend: Rust. Package manager: Bun.
 
 ## Commands
 
@@ -40,9 +40,9 @@ All Tauri commands are invoked via typed wrappers in `src/core/api/`:
 - `presetsApi.ts` — preset CRUD
 
 These call `invoke("command_name", { args })`. The Rust command handlers live in:
-- `src-tauri/src/filerandomisercommands.rs`
-- `src-tauri/src/filesortercommands.rs`
-- `src-tauri/src/setting_commands.rs`
+- `src-tauri/src/file_randomiser/commands.rs`
+- `src-tauri/src/file_sorter/commands.rs`
+- `src-tauri/src/setting_commands.rs` (also quick launch: `src-tauri/src/quick_launch/`)
 
 All commands are registered in `src-tauri/src/lib.rs`.
 
@@ -83,6 +83,37 @@ Process tracking (auto-advance when a file closes) uses Windows APIs via the `wi
 ### Settings persistence
 
 Settings are stored via `tauri-plugin-store` (JSON file managed by Tauri). Presets are stored as individual JSON files in the app data directory. Access via `setting_commands.rs`.
+
+## Code quality rules
+
+The owner reads and learns from this code. Optimise for a reader who knows TypeScript and some Rust but not the Windows or Linux APIs used here.
+
+### Structure
+- One responsibility per file. Aim for under ~400 lines; past that, split into a folder module (Rust `foo/mod.rs` + parts) or separate components (React). Never keep adding to a large file.
+- Tauri command handlers stay thin: parse args, call into logic modules, return. Algorithms, file I/O and OS calls live in their own files.
+- Types go in `src/types/` (frontend) and `src-tauri/src/models/` (Rust), not inline in components or command files.
+- React: one exported component per file. Subcomponents that grow past ~80 lines get their own file next to the parent, in a folder named after the feature (e.g. `src/core/settings/quickLaunch/`).
+- Tests never live in logic files. Rust: a sibling `tests.rs` inside the module folder, declared with `#[cfg(test)] mod tests;`. Frontend: `*.test.ts` next to the file.
+
+### Comments and docs
+- Every file starts with a short summary comment: what it does, who calls it, and anything surprising.
+- Every public or non-obvious function gets a doc comment (`///` in Rust, `/** */` in TS) that says *why*, not just what.
+- OS-specific code (Win32, COM, registry, shell, D-Bus, desktop files) explains the OS concept in plain words where it is used: what the API does, why we need it, what goes wrong without it. Link the Microsoft/freedesktop doc page for the main API.
+- `unsafe` blocks get a `// SAFETY:` comment explaining why the call is sound.
+- Larger features get a short explainer in `docs/` (how it works end to end, with a diagram if it helps).
+
+### Layout
+- Space code out: blank lines between logical steps, between hooks/state/handlers/render in components, and between JSX sections.
+- Split long functions and long JSX into named sections with a one-line comment header (`// ---- Folder filter ----` / `{/* Folder filter */}`).
+- No dense one-liners chaining several operations when a few named variables read better.
+
+### Lint and format (must pass before saying work is done)
+- `bunx prettier --write src scripts` and `cargo fmt` (in `src-tauri` and `src-tauri/shellext`).
+- `bunx eslint .` with **0 errors and 0 warnings**. Fix the cause of a warning (e.g. a real dependency array fix); do not add `eslint-disable` comments. If a disable is truly unavoidable, ask first and explain why in the comment.
+- `cargo clippy` with 0 warnings in both crates; `bunx tsc --noEmit`; `bun run check:locales`.
+
+### Data compatibility
+- Changing a stored format is a breaking change, called out in the release notes. Do not add in-app migration code; if old data needs converting, write a separate tool under `tools/`.
 
 ## Tools
 

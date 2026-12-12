@@ -1,4 +1,11 @@
-import { createContext, useContext, useState, useRef, ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useState,
+  useRef,
+  ReactNode,
+} from "react";
 import {
   AppStateData,
   PresetState,
@@ -9,6 +16,10 @@ interface FileRandomiserContextValue {
   data: AppStateData;
   setData: React.Dispatch<React.SetStateAction<AppStateData>>;
   lastAppliedPresetRef: React.MutableRefObject<RandomiserPreset | null>;
+  /** Render-safe mirror of lastAppliedPresetRef (refs must not be read while rendering). */
+  lastAppliedPreset: RandomiserPreset | null;
+  /** Updates both the ref (for handlers that need the value synchronously) and the state. */
+  setLastAppliedPreset: (p: RandomiserPreset | null) => void;
   presets: RandomiserPreset[];
   setPresets: (p: RandomiserPreset[]) => void;
   presetState: PresetState;
@@ -54,11 +65,19 @@ export const FileRandomiserProvider = ({
     paths: [],
     files: [],
     history: [],
+    trackingEnabled: false,
     filterRules: [],
     pickCounts: {},
+    recencyList: [],
   });
 
   const lastAppliedPresetRef = useRef<RandomiserPreset | null>(null);
+  const [lastAppliedPreset, setLastAppliedPresetState] =
+    useState<RandomiserPreset | null>(null);
+  const setLastAppliedPreset = useCallback((p: RandomiserPreset | null) => {
+    lastAppliedPresetRef.current = p;
+    setLastAppliedPresetState(p);
+  }, []);
   const [presets, setPresets] = useState<RandomiserPreset[]>([]);
   const [presetState, setPresetState] = useState<PresetState>({
     currentId: null,
@@ -84,6 +103,8 @@ export const FileRandomiserProvider = ({
         data,
         setData,
         lastAppliedPresetRef,
+        lastAppliedPreset,
+        setLastAppliedPreset,
         presets,
         setPresets,
         presetState,

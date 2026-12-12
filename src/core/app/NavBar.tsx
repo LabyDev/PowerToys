@@ -7,7 +7,7 @@ import {
   NavLink,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { useNavigate, Link, useLocation } from "react-router-dom";
+import { useNavigate, Link, useLocation } from "react-router";
 import { CaretLeftIcon, GearSixIcon } from "@phosphor-icons/react";
 import classes from "./NavBar.module.css";
 import { useTranslation } from "react-i18next";

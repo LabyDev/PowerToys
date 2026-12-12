@@ -29,3 +29,17 @@ export const DEFAULT_BOOKMARK_COLOR_OPTIONS: BookmarkColorOption[] = [
   { hex: "#C77DFF", label: "Purple" },
   { hex: "#FF922B", label: "Orange" },
 ];
+
+export type LaunchAction =
+  | "randomise-folder"
+  | "pick-folder"
+  | "open-preset"
+  | "pick-preset"
+  | "sort-folder"
+  | "audit-folder";
+
+export type LaunchRequest = {
+  action: LaunchAction;
+  path: string | null;
+  preset: string | null;
+};

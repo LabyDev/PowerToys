@@ -10,14 +10,10 @@ export const selectSortDirectory = () => {
 };
 
 /**
- * Triggers the sorting logic based on the current path, similarity, and filters
+ * Triggers the sorting logic using the backend's current path, threshold, and filters
  */
-export const sortFiles = (
-  path: string,
-  similarity: number,
-  filters: FileSorterState,
-) => {
-  return invoke<void>("sort_files", { path, similarity, filters });
+export const sortFiles = () => {
+  return invoke<void>("sort_files");
 };
 
 /**
@@ -30,17 +26,13 @@ export const restoreLastSort = () => {
 /**
  * Returns a preview of what the sort will do (for the "Processing Preview" section)
  */
-export const getSortPreview = (
-  path: string,
-  similarity: number,
-  filters: FileSorterState,
-) => {
+export const getSortPreview = () => {
   return invoke<
     FileSorterState & {
       excludedPaths?: string[];
       forcedTargets?: Record<string, string>;
     }
-  >("get_sort_preview", { path, similarity, filters });
+  >("get_sort_preview");
 };
 
 /**
@@ -173,3 +165,9 @@ export const setFileSorterAutoGroupSimilar = (enabled: boolean) => {
 export const setFileSorterSubstringMatch = (enabled: boolean) => {
   return invoke<void>("set_file_sorter_substring_match", { enabled });
 };
+
+/**
+ * Sets the sort directory without a dialog (used by launch requests)
+ */
+export const setSortDirectory = (path: string) =>
+  invoke<void>("set_sort_directory", { path });

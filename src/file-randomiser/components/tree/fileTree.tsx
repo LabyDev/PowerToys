@@ -4,6 +4,7 @@ import {
   useState,
   useMemo,
   useEffect,
+  useEffectEvent,
   forwardRef,
   useImperativeHandle,
   useRef,
@@ -102,12 +103,21 @@ const WeightButton = ({
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"local" | "global">("local");
 
-  useEffect(() => {
-    setLocalVal(localPathWeights[nodePath] ?? 1.0);
-  }, [localPathWeights[nodePath]]);
-  useEffect(() => {
-    setGlobalVal(globalPathWeights[nodePath] ?? 1.0);
-  }, [globalPathWeights[nodePath]]);
+  // Keep the local slider values in sync with the external weights using
+  // React's "adjust state while rendering" pattern: remember the previous
+  // external value and re-seed the local copy only when it changes.
+  const externalLocal = localPathWeights[nodePath] ?? 1.0;
+  const externalGlobal = globalPathWeights[nodePath] ?? 1.0;
+  const [prevExternalLocal, setPrevExternalLocal] = useState(externalLocal);
+  const [prevExternalGlobal, setPrevExternalGlobal] = useState(externalGlobal);
+  if (prevExternalLocal !== externalLocal) {
+    setPrevExternalLocal(externalLocal);
+    setLocalVal(externalLocal);
+  }
+  if (prevExternalGlobal !== externalGlobal) {
+    setPrevExternalGlobal(externalGlobal);
+    setGlobalVal(externalGlobal);
+  }
 
   const isLocalModified = (localPathWeights[nodePath] ?? 1.0) !== 1.0;
   const isGlobalModified = (globalPathWeights[nodePath] ?? 1.0) !== 1.0;
@@ -210,6 +220,51 @@ const WeightButton = ({
   );
 };
 
+// ------------------- Pure tree helpers (no component state, hoisted so effects can use them) -------------------
+const getNodeId = (node: FileTreeNode) =>
+  node.file ? `file-${node.file.id}` : node.path;
+
+const expandParents = (
+  targetId: number,
+  nodes: FileTreeNode[],
+  map: Record<string, boolean>,
+) => {
+  const recurse = (nodes: FileTreeNode[]): boolean => {
+    for (const node of nodes) {
+      if (node.file?.id === targetId) return true;
+      if (node.children && recurse(node.children)) {
+        map[getNodeId(node)] = true;
+        return true;
+      }
+    }
+    return false;
+  };
+  recurse(nodes);
+};
+
+const sortNodes = (a: FileTreeNode, b: FileTreeNode) => {
+  if (a.children && !b.children) return -1;
+  if (!a.children && b.children) return 1;
+  return 0;
+};
+
+const flattenTree = (
+  nodes: FileTreeNode[],
+  depth = 0,
+  map: Record<string, boolean>,
+): FlattenedNode[] => {
+  const flat: FlattenedNode[] = [];
+  const sortedNodes = [...nodes].sort(sortNodes);
+  for (const node of sortedNodes) {
+    flat.push({ node, depth });
+    const id = getNodeId(node);
+    if (node.children && map[id]) {
+      flat.push(...flattenTree(node.children, depth + 1, map));
+    }
+  }
+  return flat;
+};
+
 const FileTree = forwardRef<FileTreeHandle, FileTreeProps>(
   (
     {
@@ -267,40 +322,6 @@ const FileTree = forwardRef<FileTreeHandle, FileTreeProps>(
     // ------------------- Item height -------------------
     const fileItemHeight = BASE_ITEM_HEIGHT;
 
-    // ------------------- Helpers -------------------
-    const getNodeId = (node: FileTreeNode) =>
-      node.file ? `file-${node.file.id}` : node.path;
-
-    const expandParents = (
-      targetId: number,
-      nodes: FileTreeNode[],
-      map: Record<string, boolean>,
-    ) => {
-      const recurse = (nodes: FileTreeNode[]): boolean => {
-        for (const node of nodes) {
-          if (node.file?.id === targetId) return true;
-          if (node.children && recurse(node.children)) {
-            map[getNodeId(node)] = true;
-            return true;
-          }
-        }
-        return false;
-      };
-      recurse(nodes);
-    };
-
-    const allChildrenExcluded = (node: FileTreeNode): boolean => {
-      if (node.file) return node.file.excluded ?? false;
-      if (!node.children) return false;
-      return node.children.every(allChildrenExcluded);
-    };
-
-    const sortNodes = (a: FileTreeNode, b: FileTreeNode) => {
-      if (a.children && !b.children) return -1;
-      if (!a.children && b.children) return 1;
-      return 0;
-    };
-
     // ------------------- Expanded state -------------------
     const { fileTreeScrollTopRef, fileTreeExpandedMapRef } =
       useFileRandomiser();
@@ -312,7 +333,7 @@ const FileTree = forwardRef<FileTreeHandle, FileTreeProps>(
     // Keep the ref in sync whenever expandedMap changes
     useEffect(() => {
       fileTreeExpandedMapRef.current = expandedMap;
-    }, [expandedMap]);
+    }, [expandedMap, fileTreeExpandedMapRef]);
 
     const toggleNode = (node: FileTreeNode) => {
       const id = getNodeId(node);
@@ -329,7 +350,9 @@ const FileTree = forwardRef<FileTreeHandle, FileTreeProps>(
       });
     }, [currentFileId, nodes]);
 
-    useEffect(() => {
+    // Effect Events: read the latest nodes/expandedMap, but the effects must
+    // run only when treeCollapsed / freshCrawl change, not on every tree update.
+    const applyCollapsed = useEffectEvent(() => {
       const map: Record<string, boolean> = { ...expandedMap };
       const update = (node: FileTreeNode) => {
         const id = getNodeId(node);
@@ -340,9 +363,13 @@ const FileTree = forwardRef<FileTreeHandle, FileTreeProps>(
       };
       nodes.forEach(update);
       setExpandedMap(map);
-    }, [treeCollapsed]);
+    });
 
     useEffect(() => {
+      applyCollapsed();
+    }, [treeCollapsed]);
+
+    const applyFreshCrawl = useEffectEvent(() => {
       if (!freshCrawl) return;
       const map: Record<string, boolean> = { ...expandedMap };
       const update = (node: FileTreeNode) => {
@@ -355,6 +382,10 @@ const FileTree = forwardRef<FileTreeHandle, FileTreeProps>(
       nodes.forEach(update);
       setExpandedMap(map);
       setFreshCrawl(false);
+    });
+
+    useEffect(() => {
+      applyFreshCrawl();
     }, [freshCrawl]);
 
     // Cleanup animation on unmount
@@ -373,26 +404,9 @@ const FileTree = forwardRef<FileTreeHandle, FileTreeProps>(
       return () => {
         fileTreeScrollTopRef.current = scroller?.scrollTop ?? 0;
       };
-    }, []);
+    }, [fileTreeScrollTopRef]);
 
     // ------------------- Flattening -------------------
-    const flattenTree = (
-      nodes: FileTreeNode[],
-      depth = 0,
-      map: Record<string, boolean> = expandedMap,
-    ): FlattenedNode[] => {
-      const flat: FlattenedNode[] = [];
-      const sortedNodes = [...nodes].sort(sortNodes);
-      for (const node of sortedNodes) {
-        flat.push({ node, depth });
-        const id = getNodeId(node);
-        if (node.children && map[id]) {
-          flat.push(...flattenTree(node.children, depth + 1, map));
-        }
-      }
-      return flat;
-    };
-
     const flattenTreeAll = (
       nodes: FileTreeNode[],
       depth = 0,
@@ -408,9 +422,53 @@ const FileTree = forwardRef<FileTreeHandle, FileTreeProps>(
       return flat;
     };
 
+    // One pass over the tree: per-folder "all excluded" and shared bookmark.
+    const folderInfo = useMemo(() => {
+      type Info = {
+        excluded: boolean;
+        count: number;
+        first: FileEntry["bookmark"];
+        allSame: boolean;
+      };
+      const map = new Map<string, Info>();
+      const visit = (node: FileTreeNode): Info => {
+        if (node.file) {
+          return {
+            excluded: node.file.excluded ?? false,
+            count: 1,
+            first: node.file.bookmark,
+            allSame: true,
+          };
+        }
+        const info: Info = {
+          excluded: !!node.children,
+          count: 0,
+          first: undefined,
+          allSame: true,
+        };
+        for (const child of node.children ?? []) {
+          const c = visit(child);
+          if (!c.excluded) info.excluded = false;
+          if (c.count === 0) continue;
+          if (info.count === 0) info.first = c.first;
+          else if (
+            !c.allSame ||
+            c.first?.color !== info.first?.color ||
+            c.first?.isGlobal !== info.first?.isGlobal
+          )
+            info.allSame = false;
+          info.count += c.count;
+        }
+        if (node.children) map.set(getNodeId(node), info);
+        return info;
+      };
+      nodes.forEach(visit);
+      return map;
+    }, [nodes]);
+
     const flatNodesRef = useRef<FlattenedNode[]>([]);
     const flatNodes = useMemo(() => {
-      const result = flattenTree(nodes);
+      const result = flattenTree(nodes, 0, expandedMap);
       flatNodesRef.current = result;
       return result;
     }, [nodes, expandedMap]);
@@ -431,8 +489,11 @@ const FileTree = forwardRef<FileTreeHandle, FileTreeProps>(
       overscan: 10,
     });
 
+    // Effect Event: re-measure only when the row height changes, not whenever the virtualizer identity does.
+    const remeasure = useEffectEvent(() => virtualizer.measure());
+
     useEffect(() => {
-      virtualizer.measure();
+      remeasure();
     }, [fileItemHeight]);
 
     const measureElement = useCallback(
@@ -572,7 +633,7 @@ const FileTree = forwardRef<FileTreeHandle, FileTreeProps>(
       const isExpanded = expandedMap[id] ?? false;
       const isExcluded = node.file
         ? node.file.excluded
-        : allChildrenExcluded(node);
+        : (folderInfo.get(id)?.excluded ?? false);
       const isCurrent = node.file && currentFileId === node.file.id;
       const nodeHeight = node.file ? fileItemHeight : BASE_ITEM_HEIGHT;
       const isPending = pendingFolderBookmark?.nodeId === getNodeId(node);
@@ -706,15 +767,9 @@ const FileTree = forwardRef<FileTreeHandle, FileTreeProps>(
                     isGlobal: pendingFolderBookmark.isGlobal,
                   };
                 }
-                const files = collectFilesUnder(node);
-                if (!files.length) return undefined;
-                const first = files[0].bookmark;
-                const allSame = files.every(
-                  (f) =>
-                    f.bookmark?.color === first?.color &&
-                    f.bookmark?.isGlobal === first?.isGlobal,
-                );
-                return allSame ? first : undefined;
+                const info = folderInfo.get(nodeId);
+                if (!info?.count) return undefined;
+                return info.allSame ? info.first : undefined;
               })()}
               onExclude={() =>
                 onExclude({

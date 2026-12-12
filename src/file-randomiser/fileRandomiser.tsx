@@ -8,7 +8,15 @@ import {
   Text,
   Tooltip,
 } from "@mantine/core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Virtuoso } from "react-virtuoso";
 import { dirname } from "@tauri-apps/api/path";
@@ -21,6 +29,7 @@ import { sep } from "@tauri-apps/api/path";
 import { useFileRandomiser } from "../core/hooks/fileRandomiserStateProvider";
 import { useTranslation } from "react-i18next";
 import { useDebouncedValue } from "@mantine/hooks";
+import { modals } from "@mantine/modals";
 import { Bookmark, DEFAULT_BOOKMARK_COLOR_OPTIONS } from "../types/common";
 import {
   AppStateData,
@@ -38,6 +47,24 @@ import ItemActions from "./components/tree/itemActions";
 import PresetControls from "./components/presetControls";
 import Section from "../common/section";
 
+/** Pure comparison of the working state against the last applied preset. */
+const isPresetDirty = (
+  preset: RandomiserPreset | null,
+  currentData: AppStateData,
+  presetState: PresetState,
+  shuffle: boolean,
+): boolean => {
+  if (!preset) return true; // Untitled → always dirty
+
+  return (
+    presetState.name !== preset.name ||
+    !arraysEqual(currentData.paths, preset.paths) ||
+    !arraysEqual(currentData.filterRules, preset.filterRules) ||
+    shuffle !== preset.shuffle ||
+    !arraysEqual(presetState.bookmarks ?? [], preset.bookmarks ?? [])
+  );
+};
+
 const FileRandomiser = () => {
   const { settings, setSettings, globalBookmarks, setGlobalBookmarks, loaded } =
     useAppSettings();
@@ -51,6 +78,8 @@ const FileRandomiser = () => {
     presetState,
     setPresetState,
     lastAppliedPresetRef,
+    lastAppliedPreset,
+    setLastAppliedPreset,
     query,
     setQuery,
     shuffle,
@@ -73,11 +102,9 @@ const FileRandomiser = () => {
   const trackingRef = useRef(tracking);
   const isHandlingFileCloseRef = useRef(false);
   const pendingCloseRef = useRef(false);
-  const handlePickFileRef = useRef<() => Promise<void>>(async () => {});
   const lastFileOpenedAtRef = useRef<number>(0);
 
   const [showLoading, setShowLoading] = useState(false);
-  const loadingTimeoutRef = useRef<number | null>(null);
   const [hasStartedTracking, setHasStartedTracking] = useState(false);
   const [historyHiddenBefore, setHistoryHiddenBefore] = useState<Date>(() => {
     const d = new Date();
@@ -90,14 +117,58 @@ const FileRandomiser = () => {
     presetState.dirty || bookmarksDirty,
     100, // 100ms delay for visual updates
   );
-  const [debouncedAppliedPreset] = useDebouncedValue(
-    lastAppliedPresetRef.current,
-    100,
-  );
+  const [debouncedAppliedPreset] = useDebouncedValue(lastAppliedPreset, 100);
 
   const bookmarkColorHexes = (
     settings.bookmarkColors ?? DEFAULT_BOOKMARK_COLOR_OPTIONS
   ).map((b) => b.hex);
+
+  // Merge global bookmarks with active preset bookmarks when displaying files
+  const applyBookmarks = useCallback(
+    (files: FileEntry[], bookmarks?: Bookmark[]): FileEntry[] => {
+      const mergedBookmarks = [
+        ...(bookmarks?.map((b) => ({ ...b, isGlobal: false })) ?? []),
+        ...(globalBookmarks?.map((b) => ({ ...b, isGlobal: true })) ?? []),
+      ];
+
+      if (!mergedBookmarks.length)
+        return files.map((f) => ({ ...f, bookmark: undefined }));
+
+      const map = new Map(mergedBookmarks.map((b) => [b.hash, b]));
+
+      return files.map((f) => {
+        const bm = f.hash ? map.get(f.hash) : undefined;
+        return {
+          ...f,
+          bookmark: bm
+            ? { color: bm.color ?? null, isGlobal: bm.isGlobal } // BookmarkInfo
+            : undefined, // use undefined instead of null
+        };
+      });
+    },
+    [globalBookmarks],
+  );
+
+  // ------------------------ Data Handling ------------------------
+  const updateAndRefreshData = useCallback(
+    async (updatedData?: AppStateData) => {
+      if (updatedData) await randomiserApi.updateAppState(updatedData);
+      const latest = await randomiserApi.getAppState();
+
+      const activePreset = lastAppliedPresetRef.current;
+
+      const filesWithBookmarks = applyBookmarks(
+        latest.files,
+        activePreset?.bookmarks,
+      );
+
+      setData({
+        ...latest,
+        files: filesWithBookmarks,
+      });
+    },
+    [applyBookmarks, lastAppliedPresetRef, setData],
+  );
 
   // ------------------------ Effects ------------------------
   useEffect(() => {
@@ -108,16 +179,24 @@ const FileRandomiser = () => {
     console.log("[tracking] tracking state changed to:", tracking);
   }, [tracking]);
 
-  useEffect(() => {
+  // Effect Event: calls the latest updateAndRefreshData (declared further down)
+  // without making the mount-only effect depend on it.
+  const refreshOnMount = useEffectEvent(() => {
     updateAndRefreshData();
+  });
+
+  useEffect(() => {
+    refreshOnMount();
     presetApi.getPresets().then(setPresets);
-  }, []);
+  }, [setPresets]);
 
   useEffect(() => {
     currentIndexRef.current = currentIndex;
-  }, [currentIndex]);
+  }, [currentIndex, currentIndexRef]);
 
-  useEffect(() => {
+  // Effect Event: reads the latest `tracking` without re-running the effect
+  // every time tracking toggles (only the setting / loaded flag should).
+  const enforceTrackingSetting = useEffectEvent(() => {
     console.log(
       "[tracking] allowProcessTracking effect: loaded=",
       loaded,
@@ -133,10 +212,15 @@ const FileRandomiser = () => {
       );
       setTracking(false);
     }
+  });
+
+  useEffect(() => {
+    enforceTrackingSetting();
   }, [settings.fileRandomiser.allowProcessTracking, loaded]);
 
   // Re-apply bookmarks whenever globalBookmarks loads or changes (e.g. after File Auditor updates them)
-  useEffect(() => {
+  // Effect Event: uses the latest applyBookmarks, but only globalBookmarks may retrigger it.
+  const reapplyBookmarks = useEffectEvent(() => {
     setData((prev) => ({
       ...prev,
       files: applyBookmarks(
@@ -144,9 +228,14 @@ const FileRandomiser = () => {
         lastAppliedPresetRef.current?.bookmarks,
       ),
     }));
-  }, [globalBookmarks]);
+  });
 
   useEffect(() => {
+    reapplyBookmarks();
+  }, [globalBookmarks]);
+
+  // Effect Event: reads the latest preset ref and setters; the effect re-runs only on the listed values.
+  const recalcDirty = useEffectEvent(() => {
     const preset = lastAppliedPresetRef.current;
     setPresetState((p) => ({
       ...p,
@@ -158,46 +247,23 @@ const FileRandomiser = () => {
         shuffle,
       ),
     }));
-  }, [data, presetState.name, shuffle]);
+  });
 
   useEffect(() => {
-    if (isCrawling) {
-      // Set a timeout to show loading after 300ms
-      loadingTimeoutRef.current = setTimeout(() => setShowLoading(true), 300);
-    } else {
-      // Clear timeout and hide loading if finished early
-      if (loadingTimeoutRef.current) {
-        clearTimeout(loadingTimeoutRef.current);
-        loadingTimeoutRef.current = null;
-      }
-      setShowLoading(false);
-    }
+    recalcDirty();
+  }, [data, presetState.name, shuffle]);
 
+  // Show the loading overlay only if a crawl lasts more than 300ms. The cleanup
+  // runs as soon as the crawl ends (or unmounts), cancelling the timer and
+  // hiding the overlay, so no synchronous setState is needed in the effect body.
+  useEffect(() => {
+    if (!isCrawling) return;
+    const timeoutId = setTimeout(() => setShowLoading(true), 300);
     return () => {
-      if (loadingTimeoutRef.current) {
-        clearTimeout(loadingTimeoutRef.current);
-        loadingTimeoutRef.current = null;
-      }
+      clearTimeout(timeoutId);
+      setShowLoading(false);
     };
   }, [isCrawling]);
-
-  // ------------------------ Data Handling ------------------------
-  const updateAndRefreshData = async (updatedData?: AppStateData) => {
-    if (updatedData) await randomiserApi.updateAppState(updatedData);
-    const latest = await randomiserApi.getAppState();
-
-    const activePreset = lastAppliedPresetRef.current;
-
-    const filesWithBookmarks = applyBookmarks(
-      latest.files,
-      activePreset?.bookmarks,
-    );
-
-    setData({
-      ...latest,
-      files: filesWithBookmarks,
-    });
-  };
 
   const handleBookmarkChangeBulk = useCallback(
     async (files: FileEntry[], color: string | null, isGlobal: boolean) => {
@@ -206,16 +272,21 @@ const FileRandomiser = () => {
       await randomiserApi.updateFileBookmarksBulk(hashes, color, isGlobal);
 
       if (isGlobal) {
-        const existing = globalBookmarks ?? [];
-        const withoutThese = existing.filter((b) => !hashes.includes(b.hash));
-        const nextGlobal =
-          color === null
+        await setGlobalBookmarks((existing) => {
+          const withoutThese = existing.filter((b) => !hashes.includes(b.hash));
+          return color === null
             ? withoutThese
             : [
                 ...withoutThese,
-                ...files.map((f) => ({ path: f.path, hash: f.hash, color })),
+                ...files
+                  .filter((f) => f.hash)
+                  .map((f) => ({
+                    path: f.path,
+                    hash: f.hash as string,
+                    color,
+                  })),
               ];
-        await setGlobalBookmarks(nextGlobal);
+        });
       } else {
         const preset = lastAppliedPresetRef.current;
         const existing = preset?.bookmarks ?? presetState.bookmarks ?? [];
@@ -225,11 +296,17 @@ const FileRandomiser = () => {
             ? withoutThese
             : [
                 ...withoutThese,
-                ...files.map((f) => ({ path: f.path, hash: f.hash, color })),
+                ...files
+                  .filter((f) => f.hash)
+                  .map((f) => ({
+                    path: f.path,
+                    hash: f.hash as string,
+                    color,
+                  })),
               ];
         setPresetState((p) => ({ ...p, bookmarks: nextLocal, dirty: true }));
         if (preset) {
-          lastAppliedPresetRef.current = { ...preset, bookmarks: nextLocal };
+          setLastAppliedPreset({ ...preset, bookmarks: nextLocal });
         }
       }
 
@@ -237,7 +314,7 @@ const FileRandomiser = () => {
       setData((prev) => ({
         ...prev,
         files: prev.files.map((f) => {
-          if (!hashes.includes(f.hash)) return f;
+          if (!f.hash || !hashes.includes(f.hash)) return f;
           return {
             ...f,
             bookmark: color ? { color, isGlobal } : undefined,
@@ -247,24 +324,31 @@ const FileRandomiser = () => {
 
       setBookmarksDirty(true);
     },
-    [globalBookmarks, setGlobalBookmarks, setData, presetState.bookmarks],
+    [
+      setGlobalBookmarks,
+      setData,
+      presetState.bookmarks,
+      lastAppliedPresetRef,
+      setLastAppliedPreset,
+      setPresetState,
+    ],
   );
 
   const handleBookmarkChangeGlobal = useCallback(
     async (file: FileEntry, color: string | null, isGlobal = true) => {
+      const hash = file.hash;
+      if (!hash) return;
       if (isGlobal) {
         // --- GLOBAL BOOKMARK ---
-        const existing = globalBookmarks ?? [];
-        const nextGlobalBookmarks =
+        // persist global bookmarks
+        await setGlobalBookmarks((existing) =>
           color === null
             ? existing.filter((b) => b.hash !== file.hash)
             : [
                 ...existing.filter((b) => b.hash !== file.hash),
-                { path: file.path, hash: file.hash, color },
-              ];
-
-        // persist global bookmarks
-        await setGlobalBookmarks(nextGlobalBookmarks);
+                { path: file.path, hash, color },
+              ],
+        );
 
         // update file immediately
         setData((prev) => ({
@@ -279,7 +363,7 @@ const FileRandomiser = () => {
           ),
         }));
 
-        await randomiserApi.updateFileBookmark(file.hash, color, isGlobal);
+        await randomiserApi.updateFileBookmark(hash, color, isGlobal);
         setBookmarksDirty(true);
       } else {
         // --- LOCAL PRESET BOOKMARK ---
@@ -291,7 +375,7 @@ const FileRandomiser = () => {
             ? existingPreset.filter((b) => b.hash !== file.hash)
             : [
                 ...existingPreset.filter((b) => b.hash !== file.hash),
-                { path: file.path, hash: file.hash, color },
+                { path: file.path, hash, color },
               ];
 
         // update preset state immediately
@@ -303,10 +387,10 @@ const FileRandomiser = () => {
 
         // update ref if preset exists
         if (preset) {
-          lastAppliedPresetRef.current = {
+          setLastAppliedPreset({
             ...preset,
             bookmarks: nextPresetBookmarks,
-          };
+          });
         }
 
         // update file immediately
@@ -322,11 +406,19 @@ const FileRandomiser = () => {
           ),
         }));
 
-        await randomiserApi.updateFileBookmark(file.hash, color, isGlobal);
+        await randomiserApi.updateFileBookmark(hash, color, isGlobal);
         setBookmarksDirty(true);
       }
     },
-    [globalBookmarks, setGlobalBookmarks, setData, presetState.bookmarks],
+
+    [
+      setGlobalBookmarks,
+      setData,
+      presetState.bookmarks,
+      lastAppliedPresetRef,
+      setLastAppliedPreset,
+      setPresetState,
+    ],
   );
 
   const handleBookmarkChange = useCallback(
@@ -438,12 +530,21 @@ const FileRandomiser = () => {
 
     updateAndRefreshData();
     if (file?.id) fileTreeRef.current?.scrollToFile(file.id);
-  }, [data.files, shuffle, tracking, hasStartedTracking]);
+  }, [
+    data.files,
+    hasStartedTracking,
+    currentIndexRef,
+    setCurrentIndex,
+    updateAndRefreshData,
+  ]);
 
-  handlePickFileRef.current = handlePickFile;
+  // Effect Event: lets the once-registered file-closed listener call the latest
+  // handlePickFile (fresh data/shuffle) without re-registering the listener.
+  const pickFromListener = useEffectEvent(() => handlePickFile());
 
   useEffect(() => {
     let unlisten: (() => void) | null = null;
+    let cancelled = false;
     console.log("[tracking] registering file-closed listener (once)");
 
     listen("file-closed", async () => {
@@ -471,7 +572,7 @@ const FileRandomiser = () => {
       try {
         if (trackingRef.current) {
           console.log("[tracking] calling handlePickFile");
-          await handlePickFileRef.current();
+          await pickFromListener();
           console.log("[tracking] handlePickFile done");
         } else {
           console.log("[tracking] tracking off, resetting hasStartedTracking");
@@ -481,14 +582,18 @@ const FileRandomiser = () => {
         isHandlingFileCloseRef.current = false;
         if (pendingCloseRef.current) {
           pendingCloseRef.current = false;
-          if (trackingRef.current) handlePickFileRef.current();
+          if (trackingRef.current) pickFromListener();
         }
       }
     }).then((fn) => {
-      unlisten = fn;
+      if (cancelled) fn();
+      else unlisten = fn;
     });
 
-    return () => unlisten?.();
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
   }, []);
 
   const toggleTreeCollapsed = () => {
@@ -496,32 +601,6 @@ const FileRandomiser = () => {
   };
 
   // ------------------------ Preset Handling ------------------------
-  // Merge global bookmarks with active preset bookmarks when displaying files
-  const applyBookmarks = (
-    files: FileEntry[],
-    bookmarks?: Bookmark[],
-  ): FileEntry[] => {
-    const mergedBookmarks = [
-      ...(bookmarks?.map((b) => ({ ...b, isGlobal: false })) ?? []),
-      ...(globalBookmarks?.map((b) => ({ ...b, isGlobal: true })) ?? []),
-    ];
-
-    if (!mergedBookmarks.length)
-      return files.map((f) => ({ ...f, bookmark: undefined }));
-
-    const map = new Map(mergedBookmarks.map((b) => [b.hash, b]));
-
-    return files.map((f) => {
-      const bm = map.get(f.hash);
-      return {
-        ...f,
-        bookmark: bm
-          ? { color: bm.color ?? null, isGlobal: bm.isGlobal } // BookmarkInfo
-          : undefined, // use undefined instead of null
-      };
-    });
-  };
-
   const handleNameChange = (newName: string) => {
     setPresetState((p) => {
       const updated = { ...p, name: newName };
@@ -536,7 +615,7 @@ const FileRandomiser = () => {
   };
 
   const applyPreset = async (preset: RandomiserPreset) => {
-    lastAppliedPresetRef.current = preset;
+    setLastAppliedPreset(preset);
 
     setPresetState({
       currentId: preset.id,
@@ -573,7 +652,7 @@ const FileRandomiser = () => {
     } as RandomiserPreset);
 
     // Update ref
-    lastAppliedPresetRef.current = {
+    setLastAppliedPreset({
       id: presetState.currentId,
       name: presetState.name,
       paths: data.paths,
@@ -581,7 +660,7 @@ const FileRandomiser = () => {
       bookmarks: preset?.bookmarks ?? [],
       shuffle,
       pathWeights: preset?.pathWeights ?? {},
-    };
+    });
 
     setPresetState((p) => ({
       ...p,
@@ -595,10 +674,26 @@ const FileRandomiser = () => {
 
   const savePresetAs = async () => {
     const id = crypto.randomUUID();
+    const name = presetState.name || "New preset";
+
+    // Mirrors the filename sanitising in save_preset (Rust)
+    const toFileName = (n: string) => n.replace(/[^\p{L}\p{N}_-]/gu, "_");
+    const conflict = presets.find(
+      (p) => p.name !== name && toFileName(p.name) === toFileName(name),
+    );
+    if (conflict) {
+      modals.open({
+        title: t("fileRandomiser.presetControls.nameConflictTitle"),
+        children: t("fileRandomiser.presetControls.nameConflict", {
+          name: conflict.name,
+        }),
+      });
+      return;
+    }
 
     const newPreset: RandomiserPreset = {
       id,
-      name: presetState.name || "New preset",
+      name,
       paths: data.paths,
       filterRules: data.filterRules,
       bookmarks: presetState?.bookmarks ?? [],
@@ -609,7 +704,7 @@ const FileRandomiser = () => {
     await presetApi.savePreset(newPreset);
 
     // Update ref and state
-    lastAppliedPresetRef.current = newPreset;
+    setLastAppliedPreset(newPreset);
 
     setPresetState({
       currentId: id,
@@ -623,7 +718,7 @@ const FileRandomiser = () => {
   };
 
   const handleClearPreset = async () => {
-    lastAppliedPresetRef.current = null;
+    setLastAppliedPreset(null);
 
     setPresetState({
       currentId: null,
@@ -643,25 +738,9 @@ const FileRandomiser = () => {
     presetApi.openPresetsFolder();
   };
 
-  const isPresetDirty = (
-    preset: RandomiserPreset | null,
-    currentData: AppStateData,
-    presetState: PresetState,
-    shuffle: boolean,
-  ): boolean => {
-    if (!preset) return true; // Untitled → always dirty
-
-    return (
-      presetState.name !== preset.name ||
-      !arraysEqual(currentData.paths, preset.paths) ||
-      !arraysEqual(currentData.filterRules, preset.filterRules) ||
-      shuffle !== preset.shuffle ||
-      !arraysEqual(presetState.bookmarks ?? [], preset.bookmarks ?? [])
-    );
-  };
-
   // ------------------------ Filtering ------------------------
-  const q = query.toLowerCase();
+  const deferredQuery = useDeferredValue(query);
+  const q = deferredQuery.toLowerCase();
 
   const filteredPaths = useMemo(() => {
     if (!q) return data.paths;
@@ -841,10 +920,11 @@ const FileRandomiser = () => {
                     onExclude={async () => {
                       const rule = {
                         id: crypto.randomUUID(),
-                        target: "folder" as const,
                         action: "exclude" as const,
-                        type: "contains" as const,
-                        pattern: item.name,
+                        type: "startsWith" as const,
+                        pattern: item.path.endsWith(sep())
+                          ? item.path
+                          : item.path + sep(),
                         caseSensitive: false,
                       };
                       await updateAndRefreshData({
@@ -908,12 +988,15 @@ const FileRandomiser = () => {
                   settings.fileRandomiser.pathWeightsEnabled ?? false
                 }
                 onExclude={async (file) => {
+                  // Folders (trailing separator) are a prefix match; files match
+                  // the full path exactly (endsWith on a full path from the root).
                   const rule = {
                     id: crypto.randomUUID(),
-                    target: "filename" as const,
                     action: "exclude" as const,
-                    type: "contains" as const,
-                    pattern: file.name,
+                    type: file.isDir
+                      ? ("startsWith" as const)
+                      : ("endsWith" as const),
+                    pattern: file.path,
                     caseSensitive: false,
                   };
                   await updateAndRefreshData({
@@ -931,9 +1014,7 @@ const FileRandomiser = () => {
                 treeCollapsed={treeCollapsed}
                 onBookmarkChangeBulk={handleBookmarkChangeBulk}
                 // Pass these to FileTree:
-                localPathWeights={
-                  lastAppliedPresetRef.current?.pathWeights ?? {}
-                }
+                localPathWeights={lastAppliedPreset?.pathWeights ?? {}}
                 globalPathWeights={settings.fileRandomiser.pathWeights ?? {}}
                 onLocalPathWeightChange={(path, weight) => {
                   const preset = lastAppliedPresetRef.current;
@@ -942,10 +1023,10 @@ const FileRandomiser = () => {
                     [path]: weight,
                   };
                   if (preset)
-                    lastAppliedPresetRef.current = {
+                    setLastAppliedPreset({
                       ...preset,
                       pathWeights: next,
-                    };
+                    });
                   randomiserApi.setPresetPathWeights(next);
                   setPresetState((p) => ({ ...p, dirty: true }));
                 }}

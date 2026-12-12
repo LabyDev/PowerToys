@@ -14,7 +14,6 @@ const ConsolePanel = ({ currentPath, searchQuery = "" }: ConsolePanelProps) => {
   const [logs, setLogs] = useState<string[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const listenerRegisteredRef = useRef(false);
   const lastLogRef = useRef<string | null>(null);
   const lastPathRef = useRef<string | null>(null);
   const didLogAwaitingRef = useRef(false);
@@ -37,16 +36,18 @@ const ConsolePanel = ({ currentPath, searchQuery = "" }: ConsolePanelProps) => {
 
   // Listen to Tauri log events
   useEffect(() => {
-    if (listenerRegisteredRef.current) return;
-    listenerRegisteredRef.current = true;
-
     let unlisten: (() => void) | null = null;
+    let cancelled = false;
 
     listen<string>("file_sorter_log", (event) => pushLog(event.payload)).then(
-      (fn) => (unlisten = fn),
+      (fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      },
     );
 
     return () => {
+      cancelled = true;
       if (unlisten) unlisten();
     };
   }, []);

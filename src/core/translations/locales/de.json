@@ -6,6 +6,19 @@
     "fileAuditorButton": "Datei-Auditor",
     "settingsButton": "Einstellungen"
   },
+  "confirmOpen": {
+    "title": "Diese Datei öffnen?",
+    "message": "{{name}} kann Code auf Ihrem Computer ausführen. Öffnen Sie sie nur, wenn Sie ihr vertrauen.",
+    "confirm": "Öffnen",
+    "cancel": "Abbrechen"
+  },
+  "launch": {
+    "title": "Start",
+    "missingPreset": "Es wurde kein Preset-Name angegeben.",
+    "missingPath": "Es wurde kein Ordner angegeben.",
+    "presetNotFound": "Preset \"{{name}}\" wurde nicht gefunden.",
+    "pathNotFound": "Ordner nicht gefunden: {{path}}"
+  },
   "fileAuditor": {
     "title": "Datei-Auditor",
     "description": "Durchsuche einen Ordner Datei für Datei. Navigiere, markiere oder lösche mit konfigurierbaren Tastenkombinationen.",
@@ -77,7 +90,10 @@
       "savePreset": "Preset speichern",
       "presetsButton": "Presets",
       "noPresetsFound": "Keine Presets gefunden",
-      "openPresetsFolder": "Presets-Ordner öffnen"
+      "openPresetsFolder": "Presets-Ordner öffnen",
+      "clearPreset": "Preset zurücksetzen",
+      "nameConflictTitle": "Preset-Name bereits belegt",
+      "nameConflict": "Der Preset-Name ergibt denselben Dateinamen wie das vorhandene Preset \"{{name}}\". Wähle einen anderen Namen."
     },
     "toolbar": {
       "addPath": "Pfad hinzufügen",
@@ -232,7 +248,8 @@
         "files": "Dateien",
         "picks": "Auswahlen"
       }
-    }
+    },
+    "clearHistory": "Verlauf löschen"
   },
   "fileSorter": {
     "title": "Dateien sortieren",
@@ -279,6 +296,34 @@
     "consolePanel": {
       "awaitingFolder": "Warte auf Ordner…",
       "directorySet": "Verzeichnis festgelegt: {{path}}"
+    },
+    "manualGroups": {
+      "title": "Manuelle Gruppen",
+      "description": "Gib einen Zielordnernamen an, damit passende Dateien darin gruppiert werden, auch wenn der Ordner noch nicht existiert.",
+      "inputPlaceholder": "z. B. Oshi No Ko",
+      "removeTooltip": "Gruppe entfernen",
+      "emptyState": "Keine manuellen Gruppen angelegt.",
+      "manualGroupBadge": "Manuelle Gruppe",
+      "manualGroupBadgeTooltip": "Dieser Ordner wurde als manuelle Gruppe angelegt",
+      "copyAllTooltip": "Alle Gruppennamen in die Zwischenablage kopieren",
+      "bulkImportTooltip": "Gruppennamen gesammelt importieren",
+      "bulkImportPlaceholder": "Einen Gruppennamen pro Zeile einfügen"
+    },
+    "noisePatterns": {
+      "title": "Störmuster",
+      "description": "Reguläre Ausdrücke, die vor dem Ähnlichkeitsvergleich aus Dateinamen entfernt werden (z. B. Kapitel- oder Bandnummern, Klammern).",
+      "inputPlaceholder": "Regex-Muster hinzufügen…",
+      "removeTooltip": "Muster entfernen",
+      "invalidPattern": "Ungültiges Regex-Muster"
+    },
+    "matchingOptions": {
+      "title": "Vergleichsoptionen",
+      "description": "Allgemeine Optionen dafür, wie Dateinamen für die Gruppierung verglichen werden.",
+      "caseSensitiveLabel": "Groß-/Kleinschreibung beachten",
+      "autoGroupSimilarLabel": "Ähnliche Dateien automatisch gruppieren",
+      "autoGroupSimilarDescription": "Wenn du eine Datei in einen Ordner erzwingst oder ziehst, folgen andere ähnlich benannte Dateien, sofern sie nicht schon anderswo erzwungen wurden.",
+      "substringMatchLabel": "Teilstring-Übereinstimmung",
+      "substringMatchDescription": "Ein Ordnername, der wörtlich in einem Dateinamen vorkommt (mind. 3 Zeichen), erzwingt eine Übereinstimmung, unabhängig vom Ähnlichkeitsschwellenwert."
     }
   },
   "settings": {
@@ -331,6 +376,60 @@
       "title": "Datenordner",
       "description": "Enthält store.json (Lesezeichen, Einstellungen) und Presets. Öffnen Sie ihn für Backups oder zur Datenmigration.",
       "openButton": "AppData-Ordner öffnen"
+    },
+    "globalBookmarks": {
+      "title": "Globale Lesezeichen",
+      "description": "Exportiere deine globalen Lesezeichen (verwendet von Datei-Randomiser und Datei-Prüfer) in eine JSON-Datei.",
+      "exportButton": "Globale Lesezeichen exportieren",
+      "noBookmarks": "Keine globalen Lesezeichen zum Exportieren."
+    },
+    "quickLaunch": {
+      "title": "Schnellstart",
+      "description": "Einträge für das Rechtsklickmenü und Tastenkombinationen. Mit Anwenden werden sie ins System geschrieben.",
+      "windowsHint": "Unter Windows braucht das Explorer-Menü einmal Anwenden. Danach wirken Änderungen an Ordnern und Bezeichnungen sofort.",
+      "drag": "Zum Umsortieren ziehen",
+      "label": "Bezeichnung",
+      "action": "Aktion",
+      "preset": "Preset",
+      "hotkey": "Tastenkombination",
+      "hotkeyPlaceholder": "Strg+Alt+Taste",
+      "folders": "Nur in diesen Ordnern",
+      "foldersEverywhere": "Überall",
+      "foldersAdd": "Ordner hinzufügen",
+      "foldersPick": "Ordner wählen",
+      "showIn": "Anzeigen in",
+      "showInOptions": {
+        "folder": "Ordner",
+        "folderBackground": "Ordnerhintergrund",
+        "desktop": "Desktop"
+      },
+      "actions": {
+        "randomise-folder": "Einen Ordner zufällig durchgehen",
+        "pick-folder": "Zufällige Datei aus einem Ordner wählen",
+        "open-preset": "Ein Preset öffnen",
+        "pick-preset": "Zufällige Datei aus einem Preset wählen",
+        "sort-folder": "Einen Ordner sortieren",
+        "audit-folder": "Einen Ordner prüfen"
+      },
+      "presetMissing": "Das Preset \"{{name}}\" existiert nicht mehr. Wähle ein anderes oder lösche diesen Eintrag.",
+      "hotkeyClash": "Ein anderer Eintrag nutzt dieselbe Tastenkombination. Windows führt nur einen davon aus.",
+      "linuxBind": "Binde diesen Befehl in den Tastatureinstellungen deiner Desktop-Umgebung an die Tastenkombination:",
+      "linuxFolderHotkey": "Tastenkombinationen für Ordneraktionen werden unter Linux nicht unterstützt, nur Voreinstellungen. Diese Tastenkombination wird ignoriert.",
+      "copy": "Kopieren",
+      "copied": "Kopiert",
+      "delete": "Eintrag löschen",
+      "add": "Eintrag hinzufügen",
+      "apply": "Anwenden",
+      "removeAll": "Alle entfernen",
+      "empty": "Keine Einträge.",
+      "applied": "Angewendet.",
+      "removed": "Entfernt.",
+      "error": "Fehlgeschlagen: {{error}}",
+      "restartExplorerTitle": "Explorer neu starten?",
+      "restartExplorerMessage": "Der Explorer muss neu gestartet werden, um das aktualisierte Menü zu laden. Geöffnete Ordnerfenster werden wieder geöffnet.",
+      "restartExplorerConfirm": "Explorer neu starten",
+      "restartExplorerLater": "Später",
+      "explorerRestarted": "Explorer wurde neu gestartet."
     }
   },
   "fileAuditorSettings": {
@@ -374,7 +473,7 @@
     },
     "randomness": {
       "title": "Zufälligkeit",
-      "description": "Steuern Sie, wie zufällig der Dateiauswahlprozess ist. Niedrigere Werte bevorzugen die nächsten Dateien in der Reihenfolge.",
+      "description": "Steuern Sie, wie zufällig der Dateiauswahlprozess ist. Niedrig: wandert von der letzten Auswahl aus vorwärts. Hoch: vollständig gemischt.",
       "sliderMarks": {
         "0": "0",
         "25": "25",
@@ -418,6 +517,20 @@
       "title": "Debug-Punktzahlen",
       "description": "Zeige Auswahlwahrscheinlichkeitswerte direkt im Dateibaum an. Nützlich zur Überprüfung von Lesezeichen-Gewichtungen und Zufallsverhalten.",
       "checkboxLabel": "Punktzahlen im Dateibaum anzeigen"
+    },
+    "presetBookmarkExport": {
+      "title": "Preset-Lesezeichen",
+      "description": "Exportiere die Lesezeichen eines Presets in eine JSON-Datei.",
+      "presetSelectLabel": "Preset",
+      "presetSelectPlaceholder": "Preset auswählen",
+      "exportButton": "Preset-Lesezeichen exportieren",
+      "noBookmarks": "Dieses Preset hat keine Lesezeichen zum Exportieren."
+    },
+    "bookmarkVisibility": {
+      "title": "Sichtbarkeit der Lesezeichen",
+      "description": "Legt fest, wann Lesezeichen-Badges im Dateibaum angezeigt werden.",
+      "hideUntilHoverLabel": "Lesezeichen-Badges erst beim Darüberfahren anzeigen",
+      "showWhenSelectedLabel": "Lesezeichen-Badge für die aktuell ausgewählte Datei anzeigen"
     }
   }
 }

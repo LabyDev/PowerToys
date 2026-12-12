@@ -76,7 +76,9 @@ const NoisePatterns = ({ disabled, replanPreview }: NoisePatternsProps) => {
           onKeyDown={(e) => {
             if (e.key === "Enter") handleAdd();
           }}
-          error={invalid ? t("fileSorter.noisePatterns.invalidPattern") : undefined}
+          error={
+            invalid ? t("fileSorter.noisePatterns.invalidPattern") : undefined
+          }
           disabled={disabled}
           style={{ flex: 1 }}
           size="xs"

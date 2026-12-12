@@ -65,7 +65,7 @@ const ItemActions = ({
 
   // ------------------- Render individual action button -------------------
   const renderAction = (
-    icon: JSX.Element,
+    icon: React.JSX.Element,
     label: string,
     onClick?: () => void,
     color?: string,

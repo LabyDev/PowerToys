@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import "@mantine/core/styles.css";
 import { MantineProvider } from "@mantine/core";
+import { ModalsProvider } from "@mantine/modals";
 import { BrowserRouter } from "react-router";
 import "./main.css";
 import { App } from "./core/app/App";
@@ -21,12 +22,14 @@ function Root() {
         defaultColorScheme={isDarkMode ? "dark" : "light"}
         forceColorScheme={isDarkMode ? "dark" : "light"}
       >
-        <BackgroundManager />
-        <ErrorBoundary>
-          <BrowserRouter>
-            <App />
-          </BrowserRouter>
-        </ErrorBoundary>
+        <ModalsProvider>
+          <BackgroundManager />
+          <ErrorBoundary>
+            <BrowserRouter>
+              <App />
+            </BrowserRouter>
+          </ErrorBoundary>
+        </ModalsProvider>
       </MantineProvider>
     </>
   );
