@@ -36,6 +36,16 @@ execSync("bunx tauri build --bundles nsis", { stdio: "inherit", cwd: root });
 console.log(`\n=== Collecting artifacts (v${version}) ===`);
 mkdirSync(outDir, { recursive: true });
 
+// ---- Bookmark converter (Windows) ----
+// Standalone tool for converting 3.x bookmarks; see tools/migrate-bookmarks/README.md.
+console.log("\n=== Building bookmark converter (Windows) ===");
+execSync("bun run build:migrate", { stdio: "inherit", cwd: root });
+const migrateDist = join(root, "tools", "migrate-bookmarks", "dist");
+copyFileSync(
+  join(migrateDist, "migrate-bookmarks.exe"),
+  join(outDir, `migrate-bookmarks_${version}_x64.exe`),
+);
+
 console.log("\n=== Building Linux via WSL2 (deb, AppImage, rpm) ===");
 const wslRoot = toWslPath(root);
 const wslOut = toWslPath(outDir);
@@ -43,12 +53,36 @@ const wslOut = toWslPath(outDir);
 // Without this, if the user has CARGO_TARGET_DIR set in their WSL env, the Windows-side
 // glob (and even find-from-project-dir) would miss the artifacts entirely.
 const wslTargetDir = "$HOME/.powertoys-target";
+// The frontend is identical on both platforms, so Linux reuses the dist/ the Windows
+// build just produced (an empty beforeBuildCommand skips `bun run build`). Rebuilding it
+// in WSL would fail anyway: node_modules was installed on Windows and only has Vite's
+// Windows native bundler.
+const skipFrontend = `--config '{"build":{"beforeBuildCommand":""}}'`;
+
+// The shared node_modules only gets the Tauri CLI binary for the platform `bun install`
+// ran on, so its Linux binary can be stale. Install the same CLI version into a WSL-only
+// folder instead of running `bun install` in WSL, which would swap out the Windows binaries.
+const { version: cliVersion } = JSON.parse(
+  readFileSync(
+    join(root, "node_modules", "@tauri-apps", "cli", "package.json"),
+    "utf8",
+  ),
+);
+const wslCliDir = "$HOME/.cache/labys-powertoys-tauri-cli";
 const wslCmd = [
+  // HOME can arrive as a Windows path when wsl is started from some Windows shells.
+  `export HOME="$(getent passwd "$(id -un)" | cut -d: -f6)"`,
   `export PATH="$HOME/.cargo/bin:$HOME/.bun/bin:$PATH"`,
   `export CARGO_TARGET_DIR=${wslTargetDir}`,
+  `mkdir -p ${wslCliDir}`,
+  `(cd ${wslCliDir} && bun add @tauri-apps/cli@${cliVersion})`,
   `cd '${wslRoot}'`,
-  `bun run tauri build --bundles deb,appimage,rpm`,
+  // Run the CLI's entry through bun: its .bin launcher needs `node`, which WSL may not have.
+  `bun ${wslCliDir}/node_modules/@tauri-apps/cli/tauri.js build --bundles deb,appimage,rpm ${skipFrontend}`,
   `find ${wslTargetDir}/release/bundle \\( -name "*${version}*.deb" -o -name "*${version}*.AppImage" -o -name "*${version}*.rpm" \\) -exec cp {} '${wslOut}/' \\;`,
+  // Bookmark converter (Linux)
+  `bash tools/migrate-bookmarks/build-linux.sh`,
+  `cp tools/migrate-bookmarks/dist/migrate-bookmarks-linux '${wslOut}/migrate-bookmarks_${version}_linux_x64'`,
 ].join(" && ");
 // Use spawnSync (no shell) so cmd.exe doesn't mangle the nested quotes in wslCmd.
 const wslResult = spawnSync("wsl", ["--", "bash", "-c", wslCmd], {

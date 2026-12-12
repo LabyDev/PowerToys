@@ -6,9 +6,9 @@ Converts bookmarks saved by Laby's PowerToys 3.x to the 4.0 format.
 
 4.0 changed how a bookmarked file is identified (a different hash of its size and modified time), so 3.x bookmarks no longer match any file. This tool updates them.
 
-1. Download `migrate-bookmarks.exe` (Windows) or `migrate-bookmarks-linux` (Linux) from the GitHub release.
+1. Download `migrate-bookmarks_<version>_x64.exe` (Windows) or `migrate-bookmarks_<version>_linux_x64` (Linux) from the GitHub release.
 2. Close Laby's PowerToys.
-3. Windows: double-click the file. Linux: `chmod +x migrate-bookmarks-linux` once, then `./migrate-bookmarks-linux` in a terminal.
+3. Windows: double-click the file. Linux: `chmod +x migrate-bookmarks_*_linux_x64` once, then run it in a terminal.
 
 You will see:
 
@@ -26,7 +26,7 @@ Options for scripts: `--data-dir <path>`, `--dry-run` (report only), `--yes` (no
 
 - Build the Windows exe: `bun run build:migrate` (output in `tools/migrate-bookmarks/dist/`). The release profile is size optimised and the C runtime is linked statically (`.cargo/config.toml`), so it runs on a clean PC.
 - Build the Linux binary on Linux with `bash tools/migrate-bookmarks/build-linux.sh`, or from Windows with `wsl bash tools/migrate-bookmarks/build-linux.sh` (output `dist/migrate-bookmarks-linux`).
-- `dist/` is git ignored; attach the binaries to the GitHub release by hand.
+- `bun run release` builds both and copies them into `release/` with the version in the name. `dist/` is git ignored.
 - Tests: `cargo test` in this folder (they use temp folders, never the real data folder). Also run `cargo fmt --check` and `cargo clippy --all-targets`.
 
 Code layout: `main.rs` (arguments and flow), `ui.rs` (printing and prompts), `report.rs` (totals), `process.rs` (is the app running), `locate.rs`, `plan.rs`, `convert.rs`, `ids.rs`, `files.rs` (logic), `tests.rs`.
