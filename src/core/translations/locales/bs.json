@@ -46,6 +46,7 @@
   },
   "fileRandomiser": {
     "title": "Nasumični Fajlovi",
+    "addFolders": "Dodaj odabrane foldere",
     "description": "Odaberite fajlove za nasumično sortiranje",
     "paths": "Putanje",
     "files": "Fajlovi",
@@ -103,7 +104,8 @@
       "shuffle": "Promiješaj",
       "tracking": "Praćenje",
       "searchPlaceholder": "Pretraži putanje, fajlove i historiju…",
-      "pickFileDisabledTracking": "Onemogućeno dok je praćenje aktivno. Datoteku možete odabrati samo jednom."
+      "pickFileDisabledTracking": "Praćenje je aktivno. Kliknite da ga zaustavite, npr. kada je aplikacija zatvorena, a praćenje to nije primijetilo.",
+      "stopTracking": "Zaustavi praćenje"
     },
     "stats": {
       "title": "Statistike"
@@ -503,6 +505,16 @@
       "description": "Pamti koje su datoteke nedavno odabrane između sesija, tako da ostanu kažnjene pri sljedećem pokretanju.",
       "checkboxLabel": "Pamti nedavne odabire između sesija"
     },
+    "folderVariety": {
+      "title": "Raznolikost foldera",
+      "description": "Odredi koliko se odabiri šire po folderima.",
+      "streakLabel": "Izbjegavaj ponavljanje foldera",
+      "streakDescription": "Koliko se folder kažnjava odmah nakon što je iz njega odabrana datoteka. 0 je isključeno, 50 je zadano.",
+      "balanceLabel": "Uravnoteži foldere",
+      "balanceDescription": "Pojačaj datoteke u malim folderima. 0 je isključeno, 100 daje svakom folderu istu ukupnu šansu bez obzira na veličinu.",
+      "topLabel": "Grupiši po folderu najvišeg nivoa",
+      "topDescription": "Sve podfoldere ispod dodanog foldera broji kao jednu grupu, umjesto svakog foldera posebno."
+    },
     "pathWeights": {
       "title": "Težine putanja",
       "description": "Primijeni multiplikatore vjerovatnoće odabira po datoteci i folderu. Težine se postavljaju putem dugmeta za težinu u stablu datoteka.",
@@ -531,6 +543,10 @@
       "description": "Odredi kada se oznake obilježivača prikazuju u stablu datoteka.",
       "hideUntilHoverLabel": "Sakrij oznake obilježivača dok se ne pređe mišem preko njih",
       "showWhenSelectedLabel": "Prikaži oznaku obilježivača za trenutno odabranu datoteku"
+    },
+    "focusOpenedApp": {
+      "checkboxLabel": "Dovedi otvorenu aplikaciju u prvi plan",
+      "checkboxDescription": "Nakon otvaranja datoteke, aplikacija koja ju je otvorila prelazi ispred PowerToysa. Isključite ako preuzima fokus u pogrešnom trenutku."
     }
   }
 }

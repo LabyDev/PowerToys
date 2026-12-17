@@ -51,8 +51,18 @@ pub struct FileRandomiserSettings {
     /// History retention window in days. 0 = keep forever.
     pub history_retention_days: u32,
     pub persist_recency: bool,
+    /// Windows only: after opening a file, move the app that opened it in front
+    /// of PowerToys. On by default; off if it grabs focus at a bad moment.
+    pub focus_opened_app: bool,
     pub hide_bookmarks_until_hover: bool,
     pub show_bookmark_when_selected: bool,
+    /// Penalty for picking from the same folder group again, 0 to 100. 50 is the classic
+    /// x0.5 / x0.8, 0 is off.
+    pub folder_streak_strength: u8,
+    /// When true a folder group is the first folder under the saved root, not the parent.
+    pub folder_group_by_top_folder: bool,
+    /// Boost for small folder groups, 0 (off) to 100 (every group equally likely).
+    pub folder_balance: u8,
 }
 
 impl Default for FileRandomiserSettings {
@@ -66,8 +76,12 @@ impl Default for FileRandomiserSettings {
             path_weights_enabled: false,
             history_retention_days: 180,
             persist_recency: false,
+            focus_opened_app: true,
             hide_bookmarks_until_hover: false,
             show_bookmark_when_selected: false,
+            folder_streak_strength: 50,
+            folder_group_by_top_folder: false,
+            folder_balance: 0,
         }
     }
 }

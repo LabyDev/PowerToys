@@ -46,6 +46,7 @@
   },
   "fileRandomiser": {
     "title": "Randomise Files",
+    "addFolders": "Add selected folders",
     "description": "Select files to randomise",
     "paths": "Paths",
     "files": "Files",
@@ -104,7 +105,8 @@
       "shuffle": "Shuffle",
       "tracking": "Tracking",
       "searchPlaceholder": "Search paths, files, and history…",
-      "pickFileDisabledTracking": "Disabled while tracking is active. You can only pick a file once."
+      "pickFileDisabledTracking": "Tracking is active. Click to stop it, for example when the app closed but tracking did not notice.",
+      "stopTracking": "Stop tracking"
     },
     "stats": {
       "title": "Stats"
@@ -511,6 +513,16 @@
       "description": "Remember which files were recently picked between sessions, so they stay penalised on next launch.",
       "checkboxLabel": "Remember recent picks between sessions"
     },
+    "folderVariety": {
+      "title": "Folder Variety",
+      "description": "Control how much picks spread across folders.",
+      "streakLabel": "Avoid repeating a folder",
+      "streakDescription": "How strongly a folder is penalised right after it was picked from. 0 is off, 50 is the default.",
+      "balanceLabel": "Balance folders",
+      "balanceDescription": "Boost files in small folders. 0 is off, 100 gives every folder the same total chance whatever its size.",
+      "topLabel": "Group by top level folder",
+      "topDescription": "Count all subfolders beneath a folder you added as one group, instead of each folder on its own."
+    },
     "pathWeights": {
       "title": "Path Weights",
       "description": "Apply per-file and per-folder pick probability multipliers. Set weights from the file tree using the weight button on each item.",
@@ -531,6 +543,10 @@
       "description": "Control when bookmark badges are shown in the file tree.",
       "hideUntilHoverLabel": "Hide bookmark badges until hovered",
       "showWhenSelectedLabel": "Show bookmark badge for the currently selected file"
+    },
+    "focusOpenedApp": {
+      "checkboxLabel": "Bring opened app to the front",
+      "checkboxDescription": "After opening a file, move the app that opened it in front of PowerToys. Turn off if it steals focus at the wrong moment."
     }
   }
 }

@@ -65,6 +65,7 @@ export function buildDiagnosticsCsv(
     "chosenMemoryFactor",
     "chosenColorStreakFactor",
     "chosenFolderStreakFactor",
+    "chosenFolderBalanceFactor",
     "chosenBookmarkColor",
     "chosenBookmarkGlobal",
   ].join(",");
@@ -97,6 +98,7 @@ export function buildDiagnosticsCsv(
         d.chosenMemoryFactor,
         d.chosenColorStreakFactor ?? 1,
         d.chosenFolderStreakFactor ?? 1,
+        d.chosenFolderBalanceFactor ?? 1,
         d.chosenBookmarkColor ?? "",
         d.chosenBookmarkGlobal,
       ]

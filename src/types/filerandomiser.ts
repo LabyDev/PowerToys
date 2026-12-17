@@ -20,6 +20,7 @@ export type PickDiagnostics = {
   chosenMemoryFactor: number;
   chosenColorStreakFactor: number;
   chosenFolderStreakFactor: number;
+  chosenFolderBalanceFactor?: number;
   chosenBookmarkColor: string | null;
   chosenBookmarkGlobal: boolean;
 };

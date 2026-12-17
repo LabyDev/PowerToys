@@ -15,6 +15,7 @@ import {
   MagnifyingGlassIcon,
   XCircleIcon,
   ChartBarIcon,
+  StopCircleIcon,
 } from "@phosphor-icons/react";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useTranslation } from "react-i18next";
@@ -29,6 +30,7 @@ interface ToolbarProps {
   onAddPath: () => void;
   onCrawl: () => void;
   onPickFile: () => void;
+  onStopTracking: () => void;
   onShuffleChange: (val: boolean) => void;
   onTrackingChange: (val: boolean) => void;
   onQueryChange: (val: string) => void;
@@ -44,6 +46,7 @@ const Toolbar = ({
   onAddPath,
   onCrawl,
   onPickFile,
+  onStopTracking,
   onShuffleChange,
   onTrackingChange,
   onQueryChange,
@@ -92,18 +95,32 @@ const Toolbar = ({
         withArrow
         position="bottom"
       >
-        <Button
-          size="sm"
-          variant="filled"
-          leftSection={<ShuffleIcon size={14} />}
-          onClick={onPickFile}
-          disabled={hasStartedTracking}
-          miw={120}
-        >
-          {shuffle
-            ? t("fileRandomiser.toolbar.randomFile")
-            : t("fileRandomiser.toolbar.nextFile")}
-        </Button>
+        {/* While tracking runs, picking again is not allowed, so the same spot
+            becomes a red stop button. It also rescues a stuck tracking state. */}
+        {hasStartedTracking ? (
+          <Button
+            size="sm"
+            variant="filled"
+            color="red"
+            leftSection={<StopCircleIcon size={14} />}
+            onClick={onStopTracking}
+            miw={120}
+          >
+            {t("fileRandomiser.toolbar.stopTracking")}
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="filled"
+            leftSection={<ShuffleIcon size={14} />}
+            onClick={onPickFile}
+            miw={120}
+          >
+            {shuffle
+              ? t("fileRandomiser.toolbar.randomFile")
+              : t("fileRandomiser.toolbar.nextFile")}
+          </Button>
+        )}
       </Tooltip>
       <Tooltip
         label={t("fileRandomiser.stats.title")}

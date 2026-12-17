@@ -300,3 +300,12 @@ export function summariseDiagnostics(history: AppStateData["history"]) {
     bookmarkPickPct: (bookmarkPicks / withDiag.length) * 100,
   };
 }
+
+/** Evenly samples an array down to at most `max` items (keeps first and last). */
+export function downsample<T>(items: T[], max: number): T[] {
+  if (items.length <= max) return items;
+  const out: T[] = [];
+  const step = (items.length - 1) / (max - 1);
+  for (let i = 0; i < max; i++) out.push(items[Math.round(i * step)]);
+  return out;
+}

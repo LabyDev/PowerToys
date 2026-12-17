@@ -93,6 +93,7 @@ fn build_diagnostics(
         chosen_memory_factor: factors.memory_factors[chosen],
         chosen_color_streak_factor: factors.color_streak_factors[chosen],
         chosen_folder_streak_factor: factors.folder_streak_factors[chosen],
+        chosen_folder_balance_factor: factors.folder_balance_factors[chosen],
         chosen_bookmark_color: file.bookmark.as_ref().and_then(|b| b.color.clone()),
         chosen_bookmark_global: file.bookmark.as_ref().map(|b| b.is_global).unwrap_or(false),
     }

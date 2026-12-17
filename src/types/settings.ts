@@ -47,8 +47,12 @@ export type AppSettings = {
     pathWeightsEnabled?: boolean;
     historyRetentionDays: number;
     persistRecency?: boolean;
+    focusOpenedApp?: boolean;
     hideBookmarksUntilHover?: boolean;
     showBookmarkWhenSelected?: boolean;
+    folderStreakStrength?: number;
+    folderGroupByTopFolder?: boolean;
+    folderBalance?: number;
   };
   fileAuditor?: FileAuditorSettings;
   fileSorter: FileSorterSettings;

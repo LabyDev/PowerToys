@@ -13,7 +13,7 @@ import {
   Title,
   Tooltip,
 } from "@mantine/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
@@ -61,6 +61,7 @@ import {
   buildPickDistribution,
   buildRepeatIntervals,
   buildTopPicked,
+  downsample,
   summariseDiagnostics,
 } from "./stats/dataBuilders";
 import {
@@ -70,6 +71,9 @@ import {
 } from "./stats/csvBuilders";
 import { StatCard } from "./stats/StatCard";
 import { Section } from "./stats/Section";
+
+/** Max points drawn per chart series; keeps SVG node counts bounded. */
+const MAX_POINTS = 400;
 
 const StatsWindow = () => {
   const { t } = useTranslation();
@@ -94,12 +98,17 @@ const StatsWindow = () => {
     fetchData();
     let unlistenPick: (() => void) | null = null;
     let cancelled = false;
-    listen("file-picked", () => fetchData()).then((fn) => {
+    let refetchTimer: ReturnType<typeof setTimeout> | null = null;
+    listen("file-picked", () => {
+      if (refetchTimer) clearTimeout(refetchTimer);
+      refetchTimer = setTimeout(fetchData, 400);
+    }).then((fn) => {
       if (cancelled) fn();
       else unlistenPick = fn;
     });
     return () => {
       cancelled = true;
+      if (refetchTimer) clearTimeout(refetchTimer);
       unlistenPick?.();
     };
   }, []);
@@ -118,8 +127,11 @@ const StatsWindow = () => {
     return m;
   }, [scores, appState?.history]);
 
-  const displayName = (_id: number, name: string) =>
-    anonymise ? (anonMap.get(name) ?? `File (${name})`) : name;
+  const displayName = useCallback(
+    (_id: number, name: string) =>
+      anonymise ? (anonMap.get(name) ?? `File (${name})`) : name,
+    [anonymise, anonMap],
+  );
 
   const pickCounts = useMemo(
     () => appState?.pickCounts ?? {},
@@ -185,6 +197,150 @@ const StatsWindow = () => {
     });
   }, [scores, sortKey, sortAsc, pickCounts, lastPickedMap, derivedStats]);
 
+  // All chart and summary data is computed once per data or anonymise change,
+  // not on every render (sorting, hover and scroll all re-render this component).
+  const stats = useMemo(() => {
+    if (!appState) return null;
+
+    // ── Derived stats ────────────────────────────────────────────────────────────
+
+    const { totalIncludedWeight, totalPicks, uniquePicked } = derivedStats;
+    const included = scores.filter((s) => !s.isExcluded);
+    const neverPicked = included.filter(
+      (s) => (pickCounts[String(s.id)] ?? 0) === 0,
+    ).length;
+    const avgWeight = included.length
+      ? included.reduce((s, f) => s + f.totalWeight, 0) / included.length
+      : 0;
+    const maxWeight = included.length
+      ? included.reduce((m, s) => Math.max(m, s.totalWeight), -Infinity)
+      : 0;
+    const minWeight = included.length
+      ? included.reduce((m, s) => Math.min(m, s.totalWeight), Infinity)
+      : 0;
+
+    const gini = (() => {
+      if (!included.length) return 0;
+      const ws = included.map((s) => s.totalWeight).sort((a, b) => a - b);
+      const n = ws.length;
+      const sum = ws.reduce((a, b) => a + b, 0);
+      if (sum === 0) return 0;
+      const num = ws.reduce((acc, w, i) => acc + (2 * (i + 1) - n - 1) * w, 0);
+      return num / (n * sum);
+    })();
+
+    const shannonEntropy = (() => {
+      if (totalPicks === 0 || uniquePicked < 2) return 0;
+      let H = 0;
+      for (const c of Object.values(pickCounts)) {
+        if (c > 0) {
+          const p = c / totalPicks;
+          H -= p * Math.log2(p);
+        }
+      }
+      return H / Math.log2(uniquePicked);
+    })();
+
+    const uniqueDays = new Set(
+      appState.history.map((h) =>
+        new Date(h.openedAt).toISOString().slice(0, 10),
+      ),
+    );
+    const daysActive = uniqueDays.size;
+    const firstActivity = appState.history.length
+      ? new Date(
+          appState.history.reduce(
+            (m, h) => Math.min(m, new Date(h.openedAt).getTime()),
+            Infinity,
+          ),
+        )
+      : null;
+
+    // ── Chart data ───────────────────────────────────────────────────────────────
+
+    const opensWithRolling = addRollingAvg(
+      buildOpensAndCumulative(appState.history),
+    );
+    const hourOfDay = buildHourOfDay(appState.history);
+    const dayOfWeek = buildDayOfWeek(appState.history);
+    const pickDistribution = buildPickDistribution(appState.files, pickCounts);
+    const topPicked = buildTopPicked(appState.files, pickCounts, displayName);
+    const pathBreakdown = buildPathBreakdown(
+      appState.files,
+      appState.paths,
+      pickCounts,
+      anonymise,
+    );
+    const peakHour = hourOfDay.reduce(
+      (best, h) => (h.count > best.count ? h : best),
+      hourOfDay[0],
+    );
+    const peakDay = dayOfWeek.reduce(
+      (best, d) => (d.count > best.count ? d : best),
+      dayOfWeek[0],
+    );
+    const coverageData = downsample(
+      buildCoverageOverTime(appState.history, included.length),
+      MAX_POINTS,
+    );
+    const repeatIntervals = buildRepeatIntervals(appState.history);
+    const actualVsExpected = buildActualVsExpected(
+      scores,
+      pickCounts,
+      totalPicks,
+      totalIncludedWeight,
+    );
+    const normalPoints = downsample(
+      actualVsExpected.filter((d) => !d.bookmarked),
+      MAX_POINTS,
+    );
+    const bookmarkedPoints = actualVsExpected.filter((d) => d.bookmarked);
+    const scatterMax = actualVsExpected.reduce(
+      (m, d) => Math.max(m, d.expected),
+      0,
+    );
+    const diagnosticsCount = appState.history.filter(
+      (h) => h.diagnostics,
+    ).length;
+    const diagSummary = summariseDiagnostics(appState.history);
+    const diagTrend = downsample(
+      buildDiagnosticsTrend(appState.history),
+      MAX_POINTS,
+    );
+
+    return {
+      totalIncludedWeight,
+      totalPicks,
+      uniquePicked,
+      included,
+      neverPicked,
+      avgWeight,
+      maxWeight,
+      minWeight,
+      gini,
+      shannonEntropy,
+      daysActive,
+      firstActivity,
+      opensWithRolling,
+      hourOfDay,
+      dayOfWeek,
+      pickDistribution,
+      topPicked,
+      pathBreakdown,
+      peakHour,
+      peakDay,
+      coverageData,
+      repeatIntervals,
+      actualVsExpected,
+      normalPoints,
+      bookmarkedPoints,
+      scatterMax,
+      diagSummary,
+      diagTrend,
+      diagnosticsCount,
+    };
+  }, [appState, scores, pickCounts, derivedStats, displayName, anonymise]);
+
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const rowVirtualizer = useVirtualizer({
     count: sortedScores.length,
@@ -215,92 +371,39 @@ const StatsWindow = () => {
     );
   }
 
-  // ── Derived stats ────────────────────────────────────────────────────────────
+  if (!stats) return null;
 
-  const { totalIncludedWeight, totalPicks, uniquePicked } = derivedStats;
-  const included = scores.filter((s) => !s.isExcluded);
-  const neverPicked = included.filter(
-    (s) => (pickCounts[String(s.id)] ?? 0) === 0,
-  ).length;
-  const avgWeight = included.length
-    ? included.reduce((s, f) => s + f.totalWeight, 0) / included.length
-    : 0;
-  const maxWeight = included.length
-    ? Math.max(...included.map((s) => s.totalWeight))
-    : 0;
-  const minWeight = included.length
-    ? Math.min(...included.map((s) => s.totalWeight))
-    : 0;
-
-  const gini = (() => {
-    if (!included.length) return 0;
-    const ws = included.map((s) => s.totalWeight).sort((a, b) => a - b);
-    const n = ws.length;
-    const sum = ws.reduce((a, b) => a + b, 0);
-    if (sum === 0) return 0;
-    const num = ws.reduce((acc, w, i) => acc + (2 * (i + 1) - n - 1) * w, 0);
-    return num / (n * sum);
-  })();
-
-  const shannonEntropy = (() => {
-    if (totalPicks === 0 || uniquePicked < 2) return 0;
-    let H = 0;
-    for (const c of Object.values(pickCounts)) {
-      if (c > 0) {
-        const p = c / totalPicks;
-        H -= p * Math.log2(p);
-      }
-    }
-    return H / Math.log2(uniquePicked);
-  })();
-
-  const uniqueDays = new Set(
-    appState.history.map((h) =>
-      new Date(h.openedAt).toISOString().slice(0, 10),
-    ),
-  );
-  const daysActive = uniqueDays.size;
-  const firstActivity = appState.history.length
-    ? new Date(
-        Math.min(
-          ...appState.history.map((h) => new Date(h.openedAt).getTime()),
-        ),
-      )
-    : null;
-
-  // ── Chart data ───────────────────────────────────────────────────────────────
-
-  const opensWithRolling = addRollingAvg(
-    buildOpensAndCumulative(appState.history),
-  );
-  const hourOfDay = buildHourOfDay(appState.history);
-  const dayOfWeek = buildDayOfWeek(appState.history);
-  const pickDistribution = buildPickDistribution(appState.files, pickCounts);
-  const topPicked = buildTopPicked(appState.files, pickCounts, displayName);
-  const pathBreakdown = buildPathBreakdown(
-    appState.files,
-    appState.paths,
-    pickCounts,
-    anonymise,
-  );
-  const peakHour = hourOfDay.reduce(
-    (best, h) => (h.count > best.count ? h : best),
-    hourOfDay[0],
-  );
-  const peakDay = dayOfWeek.reduce(
-    (best, d) => (d.count > best.count ? d : best),
-    dayOfWeek[0],
-  );
-  const coverageData = buildCoverageOverTime(appState.history, included.length);
-  const repeatIntervals = buildRepeatIntervals(appState.history);
-  const actualVsExpected = buildActualVsExpected(
-    scores,
-    pickCounts,
-    totalPicks,
+  const {
     totalIncludedWeight,
-  );
-  const diagSummary = summariseDiagnostics(appState.history);
-  const diagTrend = buildDiagnosticsTrend(appState.history);
+    totalPicks,
+    uniquePicked,
+    included,
+    neverPicked,
+    avgWeight,
+    maxWeight,
+    minWeight,
+    gini,
+    shannonEntropy,
+    daysActive,
+    firstActivity,
+    opensWithRolling,
+    hourOfDay,
+    dayOfWeek,
+    pickDistribution,
+    topPicked,
+    pathBreakdown,
+    peakHour,
+    peakDay,
+    coverageData,
+    repeatIntervals,
+    actualVsExpected,
+    normalPoints,
+    bookmarkedPoints,
+    scatterMax,
+    diagSummary,
+    diagTrend,
+    diagnosticsCount,
+  } = stats;
 
   // ── Table helpers ─────────────────────────────────────────────────────────────
 
@@ -345,7 +448,6 @@ const StatsWindow = () => {
       "history.csv",
       buildHistoryCsv(appState.history, displayName),
     );
-  const diagnosticsCount = appState.history.filter((h) => h.diagnostics).length;
   const exportDiagnostics = () =>
     randomiserApi.saveCsv(
       "diagnostics.csv",
@@ -644,6 +746,7 @@ const StatsWindow = () => {
                 iconType="circle"
               />
               <Bar
+                isAnimationActive={false}
                 yAxisId="left"
                 dataKey="count"
                 name={t(`${sw}.opensPerDay.opens`)}
@@ -652,6 +755,7 @@ const StatsWindow = () => {
                 radius={[3, 3, 0, 0]}
               />
               <Line
+                isAnimationActive={false}
                 yAxisId="right"
                 type="monotone"
                 dataKey="cumulative"
@@ -661,6 +765,7 @@ const StatsWindow = () => {
                 dot={false}
               />
               <Line
+                isAnimationActive={false}
                 yAxisId="left"
                 type="monotone"
                 dataKey="rolling7d"
@@ -711,6 +816,7 @@ const StatsWindow = () => {
                   iconType="circle"
                 />
                 <Line
+                  isAnimationActive={false}
                   type="monotone"
                   dataKey="uniqueFiles"
                   name={t(`${sw}.coverage.actual`)}
@@ -719,6 +825,7 @@ const StatsWindow = () => {
                   dot={false}
                 />
                 <Line
+                  isAnimationActive={false}
                   type="monotone"
                   dataKey="birthdayBaseline"
                   name={t(`${sw}.coverage.baseline`)}
@@ -780,12 +887,8 @@ const StatsWindow = () => {
                   segment={[
                     { x: 0, y: 0 },
                     {
-                      x:
-                        Math.max(...actualVsExpected.map((d) => d.expected)) *
-                        1.1,
-                      y:
-                        Math.max(...actualVsExpected.map((d) => d.expected)) *
-                        1.1,
+                      x: scatterMax * 1.1,
+                      y: scatterMax * 1.1,
                     },
                   ]}
                   stroke="#909296"
@@ -802,13 +905,15 @@ const StatsWindow = () => {
                   ]}
                 />
                 <Scatter
-                  data={actualVsExpected.filter((d) => !d.bookmarked)}
+                  isAnimationActive={false}
+                  data={normalPoints}
                   name={t(`${sw}.actualVsExpected.normal`)}
                   fill="var(--mantine-color-blue-5)"
                   fillOpacity={0.5}
                 />
                 <Scatter
-                  data={actualVsExpected.filter((d) => d.bookmarked)}
+                  isAnimationActive={false}
+                  data={bookmarkedPoints}
                   name={t(`${sw}.actualVsExpected.bookmarked`)}
                   fill="var(--mantine-color-yellow-5)"
                   fillOpacity={0.8}
@@ -856,6 +961,7 @@ const StatsWindow = () => {
                   iconType="circle"
                 />
                 <Line
+                  isAnimationActive={false}
                   type="monotone"
                   dataKey="max"
                   name={t(`${sw}.chosenWeight.max`)}
@@ -865,6 +971,7 @@ const StatsWindow = () => {
                   dot={false}
                 />
                 <Line
+                  isAnimationActive={false}
                   type="monotone"
                   dataKey="mean"
                   name={t(`${sw}.chosenWeight.mean`)}
@@ -873,6 +980,7 @@ const StatsWindow = () => {
                   dot={false}
                 />
                 <Line
+                  isAnimationActive={false}
                   type="monotone"
                   dataKey="chosen"
                   name={t(`${sw}.chosenWeight.chosen`)}
@@ -906,7 +1014,11 @@ const StatsWindow = () => {
                   cursor={ttCursor}
                   formatter={(v) => [v, t(`${sw}.repeatGap.repeats`)]}
                 />
-                <Bar dataKey="count" radius={[3, 3, 0, 0]}>
+                <Bar
+                  isAnimationActive={false}
+                  dataKey="count"
+                  radius={[3, 3, 0, 0]}
+                >
                   {repeatIntervals.map((_, i) => (
                     <Cell key={i} fill={`hsl(${i * 22}, 65%, 50%)`} />
                   ))}
@@ -941,7 +1053,11 @@ const StatsWindow = () => {
                     cursor={ttCursor}
                     formatter={(v) => [v, t(`${sw}.opensPerDay.opens`)]}
                   />
-                  <Bar dataKey="count" radius={[3, 3, 0, 0]}>
+                  <Bar
+                    isAnimationActive={false}
+                    dataKey="count"
+                    radius={[3, 3, 0, 0]}
+                  >
                     {hourOfDay.map((h, i) => (
                       <Cell
                         key={i}
@@ -974,7 +1090,11 @@ const StatsWindow = () => {
                     cursor={ttCursor}
                     formatter={(v) => [v, t(`${sw}.opensPerDay.opens`)]}
                   />
-                  <Bar dataKey="count" radius={[3, 3, 0, 0]}>
+                  <Bar
+                    isAnimationActive={false}
+                    dataKey="count"
+                    radius={[3, 3, 0, 0]}
+                  >
                     {dayOfWeek.map((d, i) => (
                       <Cell
                         key={i}
@@ -1024,7 +1144,11 @@ const StatsWindow = () => {
                   cursor={ttCursor}
                   formatter={(v) => [v, t(`${sw}.topPicked.picks`)]}
                 />
-                <Bar dataKey="count" radius={[0, 3, 3, 0]}>
+                <Bar
+                  isAnimationActive={false}
+                  dataKey="count"
+                  radius={[0, 3, 3, 0]}
+                >
                   {topPicked.map((_, i) => (
                     <Cell
                       key={i}
@@ -1062,6 +1186,7 @@ const StatsWindow = () => {
                   ]}
                 />
                 <Bar
+                  isAnimationActive={false}
                   dataKey="count"
                   fill="var(--mantine-color-teal-5)"
                   radius={[3, 3, 0, 0]}
@@ -1103,12 +1228,14 @@ const StatsWindow = () => {
                   iconType="circle"
                 />
                 <Bar
+                  isAnimationActive={false}
                   dataKey="files"
                   name={t(`${sw}.pathBreakdown.files`)}
                   fill="var(--mantine-color-blue-5)"
                   radius={[3, 3, 0, 0]}
                 />
                 <Bar
+                  isAnimationActive={false}
                   dataKey="picks"
                   name={t(`${sw}.pathBreakdown.picks`)}
                   fill="var(--mantine-color-violet-5)"

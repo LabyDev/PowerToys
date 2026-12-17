@@ -46,6 +46,7 @@
   },
   "fileRandomiser": {
     "title": "Dateien zufällig auswählen",
+    "addFolders": "Ausgewählte Ordner hinzufügen",
     "description": "Wählen Sie Dateien aus, um sie zu randomisieren",
     "paths": "Pfad(e)",
     "files": "Dateien",
@@ -103,7 +104,8 @@
       "shuffle": "Mischen",
       "tracking": "Verfolgung",
       "searchPlaceholder": "Suche nach Pfaden, Dateien und Verlauf…",
-      "pickFileDisabledTracking": "Deaktiviert, solange die Nachverfolgung aktiv ist. Du kannst nur einmal eine Datei auswählen."
+      "pickFileDisabledTracking": "Die Nachverfolgung ist aktiv. Klicke, um sie zu stoppen, zum Beispiel wenn die App geschlossen wurde, die Nachverfolgung es aber nicht bemerkt hat.",
+      "stopTracking": "Nachverfolgung stoppen"
     },
     "stats": {
       "title": "Statistiken"
@@ -503,6 +505,16 @@
       "description": "Merke dir, welche Dateien zuletzt ausgewählt wurden, damit sie beim nächsten Start weiterhin bestraft bleiben.",
       "checkboxLabel": "Zuletzt ausgewählte zwischen Sitzungen merken"
     },
+    "folderVariety": {
+      "title": "Ordnervielfalt",
+      "description": "Lege fest, wie stark sich die Auswahl auf Ordner verteilt.",
+      "streakLabel": "Ordnerwiederholung vermeiden",
+      "streakDescription": "Wie stark ein Ordner direkt nach einer Auswahl daraus benachteiligt wird. 0 ist aus, 50 ist der Standard.",
+      "balanceLabel": "Ordner ausgleichen",
+      "balanceDescription": "Bevorzuge Dateien in kleinen Ordnern. 0 ist aus, 100 gibt jedem Ordner unabhängig von der Größe dieselbe Gesamtchance.",
+      "topLabel": "Nach Ordner der obersten Ebene gruppieren",
+      "topDescription": "Zähle alle Unterordner eines hinzugefügten Ordners als eine Gruppe, statt jeden Ordner einzeln."
+    },
     "pathWeights": {
       "title": "Pfadgewichtungen",
       "description": "Wende datei- und ordnerspezifische Auswahlmultiplikatoren an. Gewichtungen können im Dateibaum über die Gewichtungsschaltfläche gesetzt werden.",
@@ -531,6 +543,10 @@
       "description": "Legt fest, wann Lesezeichen-Badges im Dateibaum angezeigt werden.",
       "hideUntilHoverLabel": "Lesezeichen-Badges erst beim Darüberfahren anzeigen",
       "showWhenSelectedLabel": "Lesezeichen-Badge für die aktuell ausgewählte Datei anzeigen"
+    },
+    "focusOpenedApp": {
+      "checkboxLabel": "Geöffnete App in den Vordergrund holen",
+      "checkboxDescription": "Nach dem Öffnen einer Datei wird die App, die sie geöffnet hat, vor PowerToys gebracht. Deaktivieren, falls sie im falschen Moment den Fokus übernimmt."
     }
   }
 }

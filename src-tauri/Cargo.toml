@@ -1,6 +1,6 @@
 [package]
 name = "labys-powertoys"
-version = "4.0.0"
+version = "4.1.0"
 description = "A small collection of personal utilities built as a passion project using Tauri. "
 authors = ["Laby"]
 edition = "2021"
@@ -51,8 +51,12 @@ windows = { version = ">=0.59, <=0.62", features = [
     "Win32_System_Com",
     "Win32_System_Ole",
     "Win32_System_Variant",
-    "Win32_UI_WindowsAndMessaging"
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_System_SystemServices"
 ] }
+# Needed by the windows::core::implement macro, which expands to windows_core paths.
+windows-core = "0.62"
 
 [profile.dev]
 incremental = true # Compile your binary in smaller steps.

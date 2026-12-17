@@ -30,8 +30,16 @@ const RuleBadge = ({ rule, onRemove }: RuleBadgeProps) => {
           {t(`fileRandomiser.filtersPanel.ruleTypes.${rule.type}`)}
         </Text>
 
-        {/* Pattern */}
-        <Text size="sm" fw={500} lineClamp={1}>
+        {/* Pattern: selectable text. The badge is a drag handle, so pointer
+            presses here must not reach it or a drag starts instead of a selection. */}
+        <Text
+          size="sm"
+          fw={500}
+          lineClamp={1}
+          style={{ userSelect: "text", cursor: "text" }}
+          onPointerDown={stopPropagation}
+          onMouseDown={stopPropagation}
+        >
           {rule.pattern}
         </Text>
 

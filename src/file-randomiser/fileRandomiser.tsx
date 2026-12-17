@@ -103,6 +103,9 @@ const FileRandomiser = () => {
   const isHandlingFileCloseRef = useRef(false);
   const pendingCloseRef = useRef(false);
   const lastFileOpenedAtRef = useRef<number>(0);
+  // Mirrors hasStartedTracking for the once-registered file-closed listener, so a
+  // close that arrives after the user pressed "Stop tracking" is ignored.
+  const hasStartedTrackingRef = useRef(false);
 
   const [showLoading, setShowLoading] = useState(false);
   const [hasStartedTracking, setHasStartedTracking] = useState(false);
@@ -441,7 +444,7 @@ const FileRandomiser = () => {
   };
 
   const handleAddPath = async () => {
-    await randomiserApi.addPathViaDialog();
+    await randomiserApi.addPathViaDialog(t("fileRandomiser.addFolders"));
     await handleCrawl();
   };
 
@@ -491,6 +494,7 @@ const FileRandomiser = () => {
 
     // Only mark as started if tracking is actually enabled
     if (isTracking && !hasStartedTracking) {
+      hasStartedTrackingRef.current = true;
       setHasStartedTracking(true);
     }
 
@@ -564,6 +568,10 @@ const FileRandomiser = () => {
         );
         return;
       }
+      if (!hasStartedTrackingRef.current) {
+        console.log("[tracking] ignoring - tracking was stopped");
+        return;
+      }
       if (isHandlingFileCloseRef.current) {
         pendingCloseRef.current = true;
         return;
@@ -576,6 +584,7 @@ const FileRandomiser = () => {
           console.log("[tracking] handlePickFile done");
         } else {
           console.log("[tracking] tracking off, resetting hasStartedTracking");
+          hasStartedTrackingRef.current = false;
           setHasStartedTracking(false);
         }
       } finally {
@@ -595,6 +604,17 @@ const FileRandomiser = () => {
       unlisten?.();
     };
   }, []);
+
+  /**
+   * Manual way out of tracking. Needed when the viewer closed so fast (or handed
+   * the file to an already running instance) that no usable `file-closed` came
+   * back, which used to leave the pick button disabled until restart.
+   */
+  const handleStopTracking = () => {
+    hasStartedTrackingRef.current = false;
+    pendingCloseRef.current = false;
+    setHasStartedTracking(false);
+  };
 
   const toggleTreeCollapsed = () => {
     setTreeCollapsed(!treeCollapsed);
@@ -867,6 +887,7 @@ const FileRandomiser = () => {
           onAddPath={handleAddPath}
           onCrawl={handleCrawl}
           onPickFile={handlePickFile}
+          onStopTracking={handleStopTracking}
           onShuffleChange={setShuffle}
           onTrackingChange={setTracking}
           onQueryChange={setQuery}

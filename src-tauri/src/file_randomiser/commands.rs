@@ -83,17 +83,38 @@ pub fn update_app_state(app_data: State<'_, Mutex<AppStateData>>, new_data: AppS
     *data = new_data;
 }
 
+/// Windows: our own dialog (shows files, multi select, no E_UNEXPECTED). `label` is the
+/// translated text of its "add" button, also used as the dialog title.
+#[cfg(windows)]
+fn pick_folders(app: &tauri::AppHandle, label: String) -> Option<Vec<FilePath>> {
+    // The owner window makes the dialog modal and keeps it on top of the app.
+    let owner = app
+        .get_webview_window("main")
+        .and_then(|w| w.hwnd().ok())
+        .map(|h| h.0 as isize)
+        .unwrap_or(0);
+
+    let paths = super::folder_dialog::pick_folders(owner, label.clone(), label)?;
+    Some(paths.into_iter().map(FilePath::Path).collect())
+}
+
+/// Other platforms keep the plugin's folder picker; `label` is unused.
+#[cfg(not(windows))]
+fn pick_folders(app: &tauri::AppHandle, _label: String) -> Option<Vec<FilePath>> {
+    app.dialog().file().blocking_pick_folders()
+}
+
 #[tauri::command]
 pub async fn add_path_via_dialog(
     app: tauri::AppHandle,
     app_data: State<'_, Mutex<AppStateData>>,
+    label: String,
 ) -> Result<Vec<SavedPath>, String> {
     // Pick multiple folders (blocking UI call on a blocking thread)
-    let folders =
-        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folders())
-            .await
-            .map_err(|e| e.to_string())?
-            .ok_or_else(|| "Dialog cancelled".to_string())?;
+    let folders = tauri::async_runtime::spawn_blocking(move || pick_folders(&app, label))
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "Dialog cancelled".to_string())?;
 
     let mut data = app_data.lock().unwrap();
     let mut added = Vec::new();

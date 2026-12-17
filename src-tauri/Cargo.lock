@@ -2068,7 +2068,7 @@ dependencies = [
 
 [[package]]
 name = "labys-powertoys"
-version = "4.0.0"
+version = "4.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -2090,6 +2090,7 @@ dependencies = [
  "tauri-plugin-store",
  "trash",
  "windows",
+ "windows-core",
 ]
 
 [[package]]

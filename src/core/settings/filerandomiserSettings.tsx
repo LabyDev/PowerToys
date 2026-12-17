@@ -27,6 +27,7 @@ import { exportBookmarks } from "../api/fileRandomiserApi";
 import { AppSettings, ColorWeightEntry } from "../../types/settings";
 import { DEFAULT_BOOKMARK_COLOR_OPTIONS } from "../../types/common";
 import { RandomiserPreset } from "../../types/filerandomiser";
+import FolderVarietySettings from "./folderVarietySettings";
 
 const DEFAULT_ENTRY: ColorWeightEntry = { local: 1.0, global: 1.0 };
 
@@ -258,6 +259,31 @@ const FileRandomiserSettings = () => {
               size="md"
               color="red"
             />
+
+            {/* Bring opened app to the front (Windows only) */}
+            <Checkbox
+              checked={
+                isLinux
+                  ? false
+                  : (settings.fileRandomiser.focusOpenedApp ?? true)
+              }
+              disabled={isLinux}
+              label={t("fileRandomiserSettings.focusOpenedApp.checkboxLabel")}
+              description={t(
+                "fileRandomiserSettings.focusOpenedApp.checkboxDescription",
+              )}
+              onChange={(e) =>
+                saveSettings({
+                  ...settingsRef.current,
+                  fileRandomiser: {
+                    ...settingsRef.current.fileRandomiser,
+                    focusOpenedApp: e.currentTarget.checked,
+                  },
+                })
+              }
+              size="md"
+              color="blue"
+            />
           </Stack>
 
           <Divider />
@@ -300,6 +326,11 @@ const FileRandomiserSettings = () => {
               ]}
             />
           </Stack>
+
+          <Divider />
+
+          {/* Folder variety */}
+          <FolderVarietySettings />
 
           <Divider />
 

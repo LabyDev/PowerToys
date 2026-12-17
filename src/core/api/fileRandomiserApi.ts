@@ -11,7 +11,8 @@ export const getAppState = () => invoke<AppStateData>("get_app_state");
 export const updateAppState = (newData: AppStateData) =>
   invoke("update_app_state", { newData });
 
-export const addPathViaDialog = () => invoke("add_path_via_dialog");
+export const addPathViaDialog = (label: string) =>
+  invoke("add_path_via_dialog", { label });
 
 export const removePath = (id: number) =>
   invoke<boolean>("remove_path", { id });

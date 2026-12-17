@@ -31,7 +31,7 @@ use tauri_plugin_dialog::FilePath;
 /// already running (single instance players, the UWP Photos app, browsers). There
 /// is then no process to wait for, so tracking ends immediately, same as before.
 #[cfg(target_os = "windows")]
-fn open_and_wait(path: &str, wait: bool) -> std::io::Result<()> {
+fn open_and_wait(path: &str, wait: bool, focus: bool) -> std::io::Result<()> {
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Com::{
@@ -86,6 +86,13 @@ fn open_and_wait(path: &str, wait: bool) -> std::io::Result<()> {
         unsafe { CoUninitialize() };
     }
 
+    // ---- Move the new app's window to the front ----
+    // Done before the long wait, only when the setting is on. Does nothing when
+    // there is no process handle.
+    if focus && launched.is_ok() {
+        super::focus::focus_launched_app(sei.hProcess);
+    }
+
     // ---- Wait for the app to close, then release the handle ----
     if launched.is_ok() && !sei.hProcess.0.is_null() {
         // SAFETY: hProcess is a valid process handle returned by the Shell above,
@@ -103,7 +110,7 @@ fn open_and_wait(path: &str, wait: bool) -> std::io::Result<()> {
 
 /// macOS: `open -W` waits for the app to quit.
 #[cfg(target_os = "macos")]
-fn open_and_wait(path: &str, wait: bool) -> std::io::Result<()> {
+fn open_and_wait(path: &str, wait: bool, _focus: bool) -> std::io::Result<()> {
     if wait {
         std::process::Command::new("open")
             .args(["-W", path])
@@ -119,7 +126,7 @@ fn open_and_wait(path: &str, wait: bool) -> std::io::Result<()> {
 
 /// Linux: `gio open` uses the desktop's default app. It cannot wait for it.
 #[cfg(target_os = "linux")]
-fn open_and_wait(path: &str, _wait: bool) -> std::io::Result<()> {
+fn open_and_wait(path: &str, _wait: bool, _focus: bool) -> std::io::Result<()> {
     std::process::Command::new("gio")
         .args(["open", path])
         .spawn()
@@ -161,6 +168,7 @@ pub(super) fn open_file_tracked(
     let allow_tracking = _settings.file_randomiser.allow_process_tracking;
     #[cfg(target_os = "linux")]
     let allow_tracking = false;
+    let focus_opened_app = _settings.file_randomiser.focus_opened_app;
 
     // ---- Record in history ----
     if let (Some(id), Some(name)) = (id, name) {
@@ -179,7 +187,7 @@ pub(super) fn open_file_tracked(
     // ---- Open on a separate thread ----
     let app_clone = app.clone();
     std::thread::spawn(move || {
-        let _ = open_and_wait(&path, allow_tracking);
+        let _ = open_and_wait(&path, allow_tracking, focus_opened_app);
         if allow_tracking {
             let _ = app_clone.emit("file-closed", ());
         }

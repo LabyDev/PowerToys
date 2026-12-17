@@ -46,6 +46,7 @@
   },
   "fileRandomiser": {
     "title": "Bestanden Randomiseren",
+    "addFolders": "Geselecteerde mappen toevoegen",
     "description": "Selecteer bestanden om te randomiseren",
     "paths": "Paden",
     "files": "Bestanden",
@@ -103,7 +104,8 @@
       "shuffle": "Shuffle",
       "tracking": "Tracking",
       "searchPlaceholder": "Zoek paden, bestanden en geschiedenis…",
-      "pickFileDisabledTracking": "Uitgeschakeld terwijl volgen actief is. Je kunt slechts één bestand kiezen."
+      "pickFileDisabledTracking": "Volgen is actief. Klik om het te stoppen, bijvoorbeeld als de app gesloten is maar volgen dat niet merkte.",
+      "stopTracking": "Stop volgen"
     },
     "stats": {
       "title": "Statistieken"
@@ -503,6 +505,16 @@
       "description": "Onthoud welke bestanden recent gekozen zijn tussen sessies, zodat ze bij de volgende start bestraft blijven.",
       "checkboxLabel": "Onthoud recente keuzes tussen sessies"
     },
+    "folderVariety": {
+      "title": "Mapvariatie",
+      "description": "Bepaal hoe sterk keuzes over mappen verspreid worden.",
+      "streakLabel": "Herhaling van een map vermijden",
+      "streakDescription": "Hoe sterk een map bestraft wordt direct nadat eruit gekozen is. 0 is uit, 50 is de standaard.",
+      "balanceLabel": "Mappen in balans brengen",
+      "balanceDescription": "Geef bestanden in kleine mappen een voordeel. 0 is uit, 100 geeft elke map evenveel kans, ongeacht de grootte.",
+      "topLabel": "Groeperen op map van het hoogste niveau",
+      "topDescription": "Tel alle submappen onder een toegevoegde map als één groep, in plaats van elke map apart."
+    },
     "pathWeights": {
       "title": "Padgewichten",
       "description": "Pas selectiekans-vermenigvuldigers toe per bestand en per map. Gewichten zijn instelbaar via de gewichtsknop in de bestandsboom.",
@@ -531,6 +543,10 @@
       "description": "Bepaal wanneer bladwijzerlabels in de bestandsboom worden getoond.",
       "hideUntilHoverLabel": "Verberg bladwijzerlabels tot je erover beweegt",
       "showWhenSelectedLabel": "Toon het bladwijzerlabel voor het geselecteerde bestand"
+    },
+    "focusOpenedApp": {
+      "checkboxLabel": "Geopende app naar voren halen",
+      "checkboxDescription": "Na het openen van een bestand wordt de app die het opende voor PowerToys gezet. Zet dit uit als het op het verkeerde moment de focus pakt."
     }
   }
 }

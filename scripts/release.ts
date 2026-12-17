@@ -10,11 +10,13 @@ import { join, basename } from "path";
 
 const root = join(import.meta.dir, "..");
 const bundleDir = join(root, "src-tauri", "target", "release", "bundle");
-const outDir = join(root, "release");
-
 const { version } = JSON.parse(
   readFileSync(join(root, "src-tauri", "tauri.conf.json"), "utf8"),
 );
+
+// Each release gets its own folder (release/4.1.0/), so builds of different
+// versions never mix and a folder can be uploaded to GitHub as is.
+const outDir = join(root, "release", version);
 
 function toWslPath(winPath: string): string {
   return winPath
@@ -35,16 +37,6 @@ execSync("bunx tauri build --bundles nsis", { stdio: "inherit", cwd: root });
 
 console.log(`\n=== Collecting artifacts (v${version}) ===`);
 mkdirSync(outDir, { recursive: true });
-
-// ---- Bookmark converter (Windows) ----
-// Standalone tool for converting 3.x bookmarks; see tools/migrate-bookmarks/README.md.
-console.log("\n=== Building bookmark converter (Windows) ===");
-execSync("bun run build:migrate", { stdio: "inherit", cwd: root });
-const migrateDist = join(root, "tools", "migrate-bookmarks", "dist");
-copyFileSync(
-  join(migrateDist, "migrate-bookmarks.exe"),
-  join(outDir, `migrate-bookmarks_${version}_x64.exe`),
-);
 
 console.log("\n=== Building Linux via WSL2 (deb, AppImage, rpm) ===");
 const wslRoot = toWslPath(root);
@@ -80,9 +72,6 @@ const wslCmd = [
   // Run the CLI's entry through bun: its .bin launcher needs `node`, which WSL may not have.
   `bun ${wslCliDir}/node_modules/@tauri-apps/cli/tauri.js build --bundles deb,appimage,rpm ${skipFrontend}`,
   `find ${wslTargetDir}/release/bundle \\( -name "*${version}*.deb" -o -name "*${version}*.AppImage" -o -name "*${version}*.rpm" \\) -exec cp {} '${wslOut}/' \\;`,
-  // Bookmark converter (Linux)
-  `bash tools/migrate-bookmarks/build-linux.sh`,
-  `cp tools/migrate-bookmarks/dist/migrate-bookmarks-linux '${wslOut}/migrate-bookmarks_${version}_linux_x64'`,
 ].join(" && ");
 // Use spawnSync (no shell) so cmd.exe doesn't mangle the nested quotes in wslCmd.
 const wslResult = spawnSync("wsl", ["--", "bash", "-c", wslCmd], {
@@ -102,4 +91,4 @@ for (const src of winArtifacts) {
   console.log(" ", basename(src));
 }
 
-console.log(`\nDone. Check release/ for all artifacts.`);
+console.log(`\nDone. Check release/${version}/ for all artifacts.`);

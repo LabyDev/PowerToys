@@ -46,6 +46,7 @@
   },
   "fileRandomiser": {
     "title": "Losuj Pliki",
+    "addFolders": "Dodaj wybrane foldery",
     "description": "Wybierz pliki do losowania",
     "paths": "Ścieżki",
     "files": "Pliki",
@@ -103,7 +104,8 @@
       "shuffle": "Tasuj",
       "tracking": "Śledzenie",
       "searchPlaceholder": "Szukaj ścieżek, plików i historii…",
-      "pickFileDisabledTracking": "Wyłączone, gdy śledzenie jest aktywne. Plik można wybrać tylko raz."
+      "pickFileDisabledTracking": "Śledzenie jest aktywne. Kliknij, aby je zatrzymać, np. gdy aplikacja została zamknięta, ale śledzenie tego nie wykryło.",
+      "stopTracking": "Zatrzymaj śledzenie"
     },
     "stats": {
       "title": "Statystyki"
@@ -503,6 +505,16 @@
       "description": "Pamiętaj, które pliki zostały niedawno wybrane między sesjami, aby przy następnym uruchomieniu nadal były karane.",
       "checkboxLabel": "Pamiętaj ostatnie wybory między sesjami"
     },
+    "folderVariety": {
+      "title": "Różnorodność folderów",
+      "description": "Określ, jak mocno wybory rozkładają się na foldery.",
+      "streakLabel": "Unikaj powtarzania folderu",
+      "streakDescription": "Jak mocno folder jest karany zaraz po wyborze z niego pliku. 0 to wyłączone, 50 to domyślnie.",
+      "balanceLabel": "Wyrównaj foldery",
+      "balanceDescription": "Zwiększ szansę plików w małych folderach. 0 to wyłączone, 100 daje każdemu folderowi taką samą łączną szansę niezależnie od rozmiaru.",
+      "topLabel": "Grupuj według folderu najwyższego poziomu",
+      "topDescription": "Wszystkie podfoldery dodanego folderu liczą się jako jedna grupa, zamiast każdego folderu osobno."
+    },
     "pathWeights": {
       "title": "Wagi ścieżek",
       "description": "Zastosuj mnożniki prawdopodobieństwa wyboru dla plików i folderów. Wagi ustawia się przyciskiem wagi w drzewie plików.",
@@ -531,6 +543,10 @@
       "description": "Określa, kiedy plakietki zakładek są pokazywane w drzewie plików.",
       "hideUntilHoverLabel": "Ukryj plakietki zakładek do czasu najechania kursorem",
       "showWhenSelectedLabel": "Pokaż plakietkę zakładki dla aktualnie wybranego pliku"
+    },
+    "focusOpenedApp": {
+      "checkboxLabel": "Przenieś otwartą aplikację na wierzch",
+      "checkboxDescription": "Po otwarciu pliku aplikacja, która go otworzyła, zostaje przeniesiona przed PowerToys. Wyłącz, jeśli przejmuje fokus w niewłaściwym momencie."
     }
   }
 }

@@ -64,3 +64,9 @@ body {
   visibility: visible;
   opacity: 1;
 }
+
+/* Mantine's default dark "dimmed" grey (#828282) is too faint on dark
+   backgrounds. Use the lighter dark.1 shade so secondary text stays readable. */
+[data-mantine-color-scheme="dark"] {
+  --mantine-color-dimmed: var(--mantine-color-dark-1);
+}

@@ -12,7 +12,7 @@
 //!
 //! ```text
 //! weight = order bias * memory * bookmark * path weight
-//!          * coverage * colour streak * folder streak
+//!          * coverage * colour streak * folder streak * folder balance
 //! ```
 //!
 //! 1. Order bias: at low randomness, files just after the last pick get a big
@@ -27,9 +27,15 @@
 //!    so everything gets its turn over time.
 //! 6. Colour streak: avoids repeating the same bookmark colour as the last picks
 //!    (x0.4 if the very last pick matched, x0.7 if any of the last 3 did).
-//! 7. Folder streak: the same idea for the parent folder (x0.5 and x0.8). Eased
-//!    off for folders with a path weight above 1, because the user asked for those.
+//! 7. Folder streak: the same idea for the folder group. Strength s (setting, 0 to 1,
+//!    default 0.5) gives `1 - s` if the last pick was in the group and `1 - 0.4 s` if
+//!    any of the recent ones were (0.5 and 0.8 by default). Eased off for folders with
+//!    a path weight above 1, because the user asked for those. A group is the parent
+//!    folder, or the first folder under the saved root when top level grouping is on.
 //!    Both streak factors are off at full randomness (r = 1).
+//! 8. Folder balance: `(1 / n) ^ b` where n is the candidates in the file's group and
+//!    b the balance setting (0 to 1, default 0 = off). At b = 1 every group gets the
+//!    same total chance, so a huge folder cannot drown a small one.
 //!
 //! On top of the factors there is a hard rule: the last pick and the most recent
 //! `clamp(window / 5, 3, 20)` picks get weight 0, as long as other files remain.
@@ -46,11 +52,11 @@
 //! favourites forever. After as many picks as there are candidates, every count is
 //! halved (`register_pick`), so history fades.
 
+use super::folder_group::{folder_balance_factors, folder_streak_factor, FolderGrouper};
 use super::paths::{combined_path_weight, file_path_string};
 use crate::models::settings::AppSettings;
 use crate::models::{AppStateData, FileEntry, HistoryEntry};
 use std::collections::{HashMap, HashSet};
-use tauri_plugin_dialog::FilePath;
 
 /// Per candidate numbers behind a pick. Each vector is indexed like the candidate
 /// slice passed in. Kept separate so the stats window and the pick diagnostics can
@@ -65,6 +71,7 @@ pub(super) struct CandidateFactors {
     pub coverage_factors: Vec<f64>,
     pub color_streak_factors: Vec<f64>,
     pub folder_streak_factors: Vec<f64>,
+    pub folder_balance_factors: Vec<f64>,
 }
 
 /// How many recent picks the memory penalty looks back over.
@@ -122,19 +129,15 @@ pub(super) fn register_pick(
     }
 }
 
-/// Bookmark colour (upper case) and parent folder of a file, used for streak checks.
-fn streak_meta(file: &FileEntry) -> (Option<String>, Option<String>) {
+/// Bookmark colour (upper case) and folder group of a file, used for streak checks.
+fn streak_meta(file: &FileEntry, grouper: &FolderGrouper) -> (Option<String>, Option<String>) {
     let color = file
         .bookmark
         .as_ref()
         .and_then(|b| b.color.clone())
         .map(|c| c.to_uppercase());
-    let folder = match &file.path {
-        FilePath::Path(p) => p.parent().map(|pp| pp.to_string_lossy().to_string()),
-        FilePath::Url(_) => None,
-    };
 
-    (color, folder)
+    (color, grouper.key(file))
 }
 
 /// Colour streak penalty: x0.4 if the last pick had this colour, x0.7 if any of
@@ -161,39 +164,6 @@ fn color_streak_factor(
     }
 
     factor
-}
-
-/// Folder streak penalty: x0.5 if the last pick was in this folder, x0.8 if any of
-/// the last few were. Softened towards 1.0 as the folder's path weight rises to 5x,
-/// so a folder the user deliberately boosted can still produce streaks.
-fn folder_streak_factor(
-    file_folder: &Option<String>,
-    recent: &[(Option<String>, Option<String>)],
-    path_weight: f64,
-) -> f64 {
-    let mut raw = 1.0_f64;
-
-    if let Some(ff) = file_folder {
-        if let Some((_, prev_f)) = recent.first() {
-            if prev_f.as_deref() == Some(ff.as_str()) {
-                raw = 0.5;
-            }
-        }
-        if raw >= 1.0
-            && recent
-                .iter()
-                .any(|(_, f)| f.as_deref() == Some(ff.as_str()))
-        {
-            raw = 0.8;
-        }
-    }
-
-    if path_weight > 1.0 {
-        let t = ((path_weight - 1.0) / 4.0).clamp(0.0, 1.0);
-        raw + (1.0 - raw) * t
-    } else {
-        raw
-    }
 }
 
 /// Computes the weight of every candidate, plus the individual factors.
@@ -227,6 +197,15 @@ pub(super) fn compute_candidate_factors(
     // r=0 gives 0.5 (floored), r=0.5 gives 0.75, r=1 gives 1.0.
     let memory_influence = (1.0 - (1.0 - r).powi(2)).max(0.5);
 
+    // ---- Folder grouping ----
+    let fr = &settings.file_randomiser;
+    let grouper = FolderGrouper::new(&data.paths, fr.folder_group_by_top_folder);
+    let streak_strength = fr.folder_streak_strength.min(100) as f64 / 100.0;
+    let balance = fr.folder_balance.min(100) as f64 / 100.0;
+    let candidate_keys: Vec<Option<String>> =
+        candidates.iter().map(|(_, f)| grouper.key(f)).collect();
+    let balance_factors = folder_balance_factors(&candidate_keys, balance);
+
     // ---- Streak inputs ----
     // Colour and folder of the last 3 opened files (by openedAt). Files matching
     // them get a soft penalty so picks feel less clustered. Off at r = 1.0, where
@@ -239,11 +218,13 @@ pub(super) fn compute_candidate_factors(
             .rev()
             .take(3)
             .filter_map(|h| data.files.iter().find(|f| f.id == h.id))
-            .map(streak_meta)
+            .map(|f| streak_meta(f, &grouper))
             .collect()
     } else {
         Vec::new()
     };
+    let recent_folders: Vec<Option<String>> =
+        recent_streak_meta.iter().map(|(_, f)| f.clone()).collect();
 
     // ---- Coverage input: average picks per candidate ----
     let total_picks: u32 = candidates
@@ -259,10 +240,12 @@ pub(super) fn compute_candidate_factors(
     let mut coverage_factors = Vec::with_capacity(len);
     let mut color_streak_factors = Vec::with_capacity(len);
     let mut folder_streak_factors = Vec::with_capacity(len);
+    let mut folder_balance_out = Vec::with_capacity(len);
 
     let mut weights: Vec<f64> = candidates
         .iter()
-        .map(|(idx, file)| {
+        .enumerate()
+        .map(|(i, (idx, file))| {
             // 1. Order bias: a bell curve centred on "the file right after the last pick".
             let order_w = match last_index {
                 Some(last_index) => {
@@ -309,14 +292,22 @@ pub(super) fn compute_candidate_factors(
 
             // 6 and 7. Streak suppression
             let (color_streak, folder_streak) = if streaks_enabled {
-                let (file_color, file_folder) = streak_meta(file);
+                let (file_color, file_folder) = streak_meta(file, &grouper);
                 (
                     color_streak_factor(&file_color, &recent_streak_meta),
-                    folder_streak_factor(&file_folder, &recent_streak_meta, path_weight),
+                    folder_streak_factor(
+                        &file_folder,
+                        &recent_folders,
+                        path_weight,
+                        streak_strength,
+                    ),
                 )
             } else {
                 (1.0, 1.0)
             };
+
+            // 8. Folder balance: precomputed per group above
+            let folder_balance = balance_factors[i];
 
             // ---- Multiply it all together ----
             let base = 1.0 + order_w * order_influence * 10.0;
@@ -326,6 +317,7 @@ pub(super) fn compute_candidate_factors(
             coverage_factors.push(coverage_factor);
             color_streak_factors.push(color_streak);
             folder_streak_factors.push(folder_streak);
+            folder_balance_out.push(folder_balance);
 
             (base
                 * memory_factor
@@ -333,7 +325,8 @@ pub(super) fn compute_candidate_factors(
                 * path_weight
                 * coverage_factor
                 * color_streak
-                * folder_streak)
+                * folder_streak
+                * folder_balance)
                 .max(1e-9)
         })
         .collect();
@@ -366,5 +359,6 @@ pub(super) fn compute_candidate_factors(
         coverage_factors,
         color_streak_factors,
         folder_streak_factors,
+        folder_balance_factors: folder_balance_out,
     }
 }
